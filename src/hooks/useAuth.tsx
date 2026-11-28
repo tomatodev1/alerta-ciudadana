@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { enviarLogs, registrarEvento } from '@/lib/logs';
 import type { Perfil } from '@/types/database.types';
 
 interface AuthState {
@@ -62,6 +63,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cargando,
     recargarPerfil: () => cargarPerfil(session?.user.id),
     cerrarSesion: async () => {
+      // Log del cierre: se envía antes de salir para que quede a nombre del usuario
+      // (si la red tarda más de 2 s queda en la cola y se envía en su próximo ingreso).
+      if (session) {
+        await registrarEvento('sesion', 'cierre_sesion', { rol: perfil?.rol });
+        await Promise.race([enviarLogs(), new Promise((r) => setTimeout(r, 2000))]);
+      }
       // En un equipo compartido no deben quedar datos personales guardados.
       if (session) guardarPerfil(session.user.id, null);
       await supabase.auth.signOut();

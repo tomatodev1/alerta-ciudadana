@@ -117,6 +117,24 @@ En la operación real la tripulación de cada atención se guarda sola al asigna
 
 Los operadores de la Central 105 también pueden abrir el dashboard.
 
+## Logs de eventos (`eventos_log`)
+Ejecuta la migración `20261128100000_logs_eventos.sql` en el SQL Editor. El frontend (`src/lib/logs.ts`)
+registra:
+
+| Categoría | Evento | Cuándo / detalle |
+|---|---|---|
+| `pagina` | `visita` | Cada pantalla que se abre: nombre, cómo se llegó (enlace, atrás/adelante, redirección) y segundos en la pantalla anterior |
+| `sesion` | `inicio_sesion` | Ingreso correcto: método (DNI o correo), rol |
+| `sesion` | `inicio_sesion_fallido` | Ingreso rechazado: método y motivo (credenciales, correo sin confirmar, sin perfil, sin conexión) |
+| `sesion` | `cierre_sesion` | Al pulsar *Cerrar sesión* |
+| `dashboard` | `acceso`, `filtros`, `ver_detalle`, `ver_no_atendidas`, `filtro_personal`, `error_carga` | Uso del dashboard |
+
+Los eventos se guardan en una cola local y se envían en lotes (también después, si no había conexión).
+No se registran contraseñas, DNI ni correos. Solo operadores y gestores pueden leer los logs:
+```sql
+select * from vista_eventos_log order by fecha_lima desc limit 100;
+```
+
 ## Despliegue en Vercel
 1. Sube el repositorio a GitHub.
 2. En Vercel: *Add New → Project* e importa el repositorio (Vite se detecta solo).

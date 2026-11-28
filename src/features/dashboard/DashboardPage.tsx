@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { ChartConfiguration } from 'chart.js';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
+import { registrarEvento } from '@/lib/logs';
 import { useEstilosLanding } from '@/features/landing/hooks';
 import { useTipos } from '@/features/alertas/comun';
 import { esNoAtendida } from '@/features/central/datos';
@@ -100,6 +101,7 @@ export default function DashboardPage() {
       setError('');
     } catch {
       setError('No se pudieron cargar los datos. Revisa tu conexión y recarga la página.');
+      void registrarEvento('dashboard', 'error_carga', { sin_conexion: !navigator.onLine });
     }
   }, []);
 
@@ -126,6 +128,40 @@ export default function DashboardPage() {
   useEffect(() => { setPagina(0); }, [filtroTipo, desdeIso, hastaIso, filtroEstado]);
 
   const nombreTipo = useCallback((id: number) => tipos?.find((t) => t.id === id)?.nombre ?? `Tipo ${id}`, [tipos]);
+
+  // ---------- Logs de uso del dashboard (tabla eventos_log) ----------
+  // Acceso: una vez, cuando terminan de cargar los datos.
+  const accesoRegistrado = useRef(false);
+  useEffect(() => {
+    if (!alertas || accesoRegistrado.current) return;
+    accesoRegistrado.current = true;
+    void registrarEvento('dashboard', 'acceso', { rol: perfil?.rol, alertas_cargadas: alertas.length });
+  }, [alertas, perfil?.rol]);
+
+  // Filtros: se registra la combinación final 1,5 s después del último cambio
+  // (así escribir una fecha a mano no genera un evento por cada tecla).
+  const ultimosFiltros = useRef<string | null>(null);
+  useEffect(() => {
+    const claveFiltros = `${filtroTipo}|${periodo}|${desdeIso}|${hastaIso}|${filtroEstado}`;
+    if (ultimosFiltros.current === null) { ultimosFiltros.current = claveFiltros; return; }   // valores iniciales
+    if (ultimosFiltros.current === claveFiltros) return;
+    const t = setTimeout(() => {
+      ultimosFiltros.current = claveFiltros;
+      void registrarEvento('dashboard', 'filtros', {
+        tipo: filtroTipo === 'todos' ? 'Todos' : nombreTipo(Number(filtroTipo)),
+        periodo: periodo === 'personalizado' ? 'personalizado' : `${periodo} días`,
+        desde: desdeIso,
+        hasta: hastaIso,
+        estado_tabla: filtroEstado,
+      });
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [filtroTipo, periodo, desdeIso, hastaIso, filtroEstado, nombreTipo]);
+
+  function verDetalle(a: Fila, origen: 'fila' | 'boton') {
+    setSeleccionada(a.id);
+    void registrarEvento('dashboard', 'ver_detalle', { codigo: a.codigo, estado: a.estado, no_atendida: esNoAtendida(a), origen });
+  }
 
   // ---------- Datos filtrados y agregados ----------
   const datos = useMemo(() => {
@@ -206,6 +242,7 @@ export default function DashboardPage() {
   const alertaSeleccionada = seleccionada ? alertas?.find((a) => a.id === seleccionada) : undefined;
 
   function verNoAtendidas() {
+    void registrarEvento('dashboard', 'ver_no_atendidas', { cantidad: datos.noAtendidas.length });
     setFiltroEstado('no_atendidas');
     document.getElementById('tTabla')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -460,7 +497,7 @@ export default function DashboardPage() {
                     const m = minutos(a);
                     return (
                       // Toda la fila abre el detalle con el ratón; con teclado se usa el botón "Ver detalle".
-                      <tr key={a.id} className="fila-alerta" onClick={() => setSeleccionada(a.id)}>
+                      <tr key={a.id} className="fila-alerta" onClick={() => verDetalle(a, 'fila')}>
                         <td className="font-monospace small">{a.codigo}</td>
                         <td className="text-nowrap">{fechaHora(a.recibida_en)}</td>
                         <td>{nombreTipo(a.tipo_id)}</td>
@@ -469,7 +506,7 @@ export default function DashboardPage() {
                         <td className="text-end">{m !== null && a.estado === 'finalizada' ? m.toFixed(0) : '—'}</td>
                         <td className="text-end">
                           <button type="button" className="btn btn-link btn-ver-detalle text-nowrap"
-                            onClick={(e) => { e.stopPropagation(); setSeleccionada(a.id); }}
+                            onClick={(e) => { e.stopPropagation(); verDetalle(a, 'boton'); }}
                             aria-label={`Ver detalle de la alerta ${a.codigo ?? ''}`}>
                             Ver detalle <i className="bi bi-chevron-right" aria-hidden="true"></i>
                           </button>

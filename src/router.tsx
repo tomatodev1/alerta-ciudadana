@@ -16,6 +16,7 @@ import PerfilPage from '@/features/perfil/PerfilPage';
 import BandejaPage from '@/features/central/BandejaPage';
 import DetalleAlertaCentralPage from '@/features/central/DetalleAlertaCentralPage';
 import NoEncontradaPage from '@/features/NoEncontradaPage';
+import { iniciarRegistroPaginas } from '@/lib/logs';
 
 export const router = createBrowserRouter([
   // Públicas
@@ -63,3 +64,6 @@ export const router = createBrowserRouter([
 
   { path: '*', element: <NoEncontradaPage /> },
 ]);
+
+// Log de cada pantalla que abre el usuario (tabla eventos_log).
+iniciarRegistroPaginas(router);

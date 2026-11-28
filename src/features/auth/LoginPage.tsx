@@ -10,6 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { setRecordarSesion, supabase } from '@/lib/supabase';
 import { invocar, mensajeAuth } from '@/lib/funciones';
 import { rutaInicio } from '@/lib/destino';
+import { registrarEvento } from '@/lib/logs';
 import { LadoAcceso } from './LadoAcceso';
 
 /** E02 / C01 · Iniciar sesión con DNI o correo. */
@@ -41,11 +42,15 @@ export default function LoginPage() {
 
     setEnviando(true);
     setRecordarSesion(recordar);
+    // Para el log: cómo ingresó y, si falla, por qué (nunca el DNI, el correo ni la contraseña).
+    const metodo = esCorreo ? 'correo' : 'dni';
+    let motivo = 'credenciales';
     try {
       let userId: string;
       if (esCorreo) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: valor, password });
         if (error?.code === 'email_not_confirmed' || /not confirmed/i.test(error?.message ?? '')) {
+          motivo = 'correo_sin_confirmar';
           setSinConfirmar(valor.toLowerCase());
           throw new Error('Tu correo aún no está confirmado. Abre el enlace que te enviamos o pide uno nuevo.');
         }
@@ -53,19 +58,26 @@ export default function LoginPage() {
         userId = data.user.id;
       } else {
         const tokens = await invocar<{ access_token: string; refresh_token: string }>('ingresar-dni', { dni: valor, password });
+        motivo = 'error_sesion';
         const { data, error } = await supabase.auth.setSession(tokens);
         if (error || !data.user) throw new Error('No pudimos iniciar la sesión. Inténtalo de nuevo.');
         userId = data.user.id;
       }
       // Cuentas sin perfil (p. ej. creadas a mano en el panel) no pueden usar el sistema.
-      const { data: p } = await supabase.from('perfiles').select('id').eq('id', userId).maybeSingle();
+      const { data: p } = await supabase.from('perfiles').select('id, rol').eq('id', userId).maybeSingle();
       if (!p) {
+        motivo = 'sin_perfil';
         await supabase.auth.signOut();
         throw new Error('Tu cuenta no tiene un perfil asociado. Comunícate con el administrador.');
       }
+      void registrarEvento('sesion', 'inicio_sesion', { metodo, rol: p.rol, recordar, destino: desde });
       // La redirección la hace el <Navigate> de arriba cuando useAuth carga el perfil.
     } catch (err) {
-      setErrores({ general: (err as Error).message });
+      const mensaje = (err as Error).message;
+      if (!navigator.onLine) motivo = 'sin_conexion';
+      else if (/no está confirmado/i.test(mensaje)) motivo = 'correo_sin_confirmar';
+      void registrarEvento('sesion', 'inicio_sesion_fallido', { metodo, motivo, mensaje: mensaje.replace(/\d{8,}/g, '[número]') });
+      setErrores({ general: mensaje });
       setEnviando(false);
     }
   }

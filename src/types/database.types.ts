@@ -120,6 +120,25 @@ export interface AlertaEfectivo {
   asignado_en: string;
 }
 
+/** Log de eventos del frontend (migración 20261128100000_logs_eventos.sql). */
+export type CategoriaEvento = 'pagina' | 'sesion' | 'dashboard';
+export type Dispositivo = 'movil' | 'tablet' | 'escritorio';
+export interface EventoLog {
+  id: string;
+  categoria: CategoriaEvento;
+  evento: string;
+  ruta: string | null;
+  detalle: Record<string, unknown>;
+  usuario_id: string | null;
+  sesion_id: string | null;
+  dispositivo: Dispositivo | null;
+  navegador: string | null;
+  ocurrido_en: string;
+  creado_en: string;
+}
+/** Lo que envía el navegador a registrar_eventos() (creado_en lo pone el servidor). */
+export type NuevoEventoLog = Omit<EventoLog, 'creado_en'>;
+
 /** Fila única con los parámetros de la asignación automática de patrulleros. */
 export interface Configuracion {
   id: boolean;
@@ -198,6 +217,7 @@ export interface Database {
       configuracion: Tabla<Configuracion>;
       efectivos: Tabla<Efectivo>;
       alerta_efectivos: Tabla<AlertaEfectivo>;
+      eventos_log: Tabla<EventoLog>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -208,6 +228,7 @@ export interface Database {
         Args: { p_alerta: string; p_limite?: number };
         Returns: { unidad_id: number; codigo: string; placa: string; comisaria: string; distancia_m: number }[];
       };
+      registrar_eventos: { Args: { p_eventos: NuevoEventoLog[] }; Returns: number };
     };
     Enums: {
       rol_usuario: RolUsuario;
@@ -217,6 +238,7 @@ export interface Database {
       tipo_evidencia: TipoEvidencia;
       estado_unidad: EstadoUnidad;
       rol_efectivo: RolEfectivo;
+      categoria_evento: CategoriaEvento;
     };
     CompositeTypes: Record<string, never>;
   };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
 import { supabase } from '@/lib/supabase';
+import { registrarEvento } from '@/lib/logs';
 import { ROL_EFECTIVO, nombreEfectivo } from '@/features/central/datos';
 import type { Alerta, AlertaEfectivo, Efectivo } from '@/types/database.types';
 import { COLOR, Grafico } from './Grafico';
@@ -169,7 +170,7 @@ export function PersonalPolicial({ alertas, recarga, claveFiltros }: { alertas: 
                   <h3 className="h6 fw-bold mb-0">Ranking del personal</h3>
                   <div>
                     <label htmlFor="filtroPersonal" className="form-label small fw-semibold mb-1">Mostrar</label>
-                    <select id="filtroPersonal" className="form-select form-select-sm" value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}>
+                    <select id="filtroPersonal" className="form-select form-select-sm" value={filtro} onChange={(e) => { setFiltro(e.target.value as Filtro); void registrarEvento('dashboard', 'filtro_personal', { mostrar: e.target.value }); }}>
                       <option value="todos">Todos ({filas.length})</option>
                       <option value="con">Con atenciones ({conAtenciones.length})</option>
                       <option value="sin">Sin atenciones ({sinAtenciones.length})</option>
