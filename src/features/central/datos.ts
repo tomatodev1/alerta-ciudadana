@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import type { Alerta, Perfil, Unidad } from '@/types/database.types';
+import type { Alerta, Configuracion, Efectivo, EstadoUnidad, Perfil, RolEfectivo, Unidad } from '@/types/database.types';
+import { esActiva } from '@/features/alertas/comun';
 
 export type Ciudadano = Pick<Perfil, 'id' | 'nombres' | 'apellidos' | 'dni' | 'celular' | 'estado_verificacion'>;
 export type AlertaBandeja = Alerta & { ciudadano: Ciudadano | null };
@@ -8,6 +9,75 @@ export type AlertaBandeja = Alerta & { ciudadano: Ciudadano | null };
 const CAMPOS_CIUDADANO = 'id, nombres, apellidos, dni, celular, estado_verificacion';
 
 export const PRIORIDAD: Record<number, string> = { 1: 'Alta', 2: 'Media', 3: 'Baja' };
+
+/** "No atendida": alerta abierta que todavía no tiene un patrullero asignado. */
+export const esNoAtendida = (a: Pick<Alerta, 'estado' | 'unidad_id'>) => esActiva(a.estado) && a.unidad_id === null;
+
+/**
+ * El patrullero tiene 2 estados para el operador: Disponible / No disponible.
+ * En la base, 'en_ruta', 'en_atencion' y 'fuera_de_servicio' son "No disponible".
+ */
+export const estaDisponible = (estado: EstadoUnidad) => estado === 'disponible';
+export const textoDisponibilidad = (estado: EstadoUnidad) => (estaDisponible(estado) ? 'Disponible' : 'No disponible');
+export const MOTIVO_NO_DISPONIBLE: Record<EstadoUnidad, string> = {
+  disponible: '',
+  en_ruta: 'atendiendo una emergencia',
+  en_atencion: 'atendiendo una emergencia',
+  fuera_de_servicio: 'fuera de servicio',
+};
+
+/** Marca un patrullero como Disponible o No disponible (la base impide cambiarlo si está atendiendo). */
+export async function cambiarDisponibilidad(unidadId: number, disponible: boolean) {
+  const { error } = await supabase.from('unidades')
+    .update({ estado: disponible ? 'disponible' : 'fuera_de_servicio' })
+    .eq('id', unidadId);
+  if (!error) return null;
+  return error.message.includes('atendiendo') ? error.message : 'No se pudo cambiar el estado del patrullero.';
+}
+
+/** Radio y activación de la asignación automática; se actualiza en tiempo real. */
+export function useConfiguracion() {
+  const [config, setConfig] = useState<Configuracion | null>(null);
+
+  useEffect(() => {
+    void supabase.from('configuracion').select('*').maybeSingle().then(({ data }) => setConfig(data));
+    const canal = supabase.channel('central-configuracion')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'configuracion' }, (p) => setConfig(p.new as Configuracion))
+      .subscribe();
+    return () => { void supabase.removeChannel(canal); };
+  }, []);
+
+  const guardar = useCallback(async (cambios: Partial<Pick<Configuracion, 'asignacion_automatica' | 'radio_asignacion_m'>>) => {
+    const { data, error } = await supabase.from('configuracion').update(cambios).eq('id', true).select('*').maybeSingle();
+    if (error || !data) return 'No se pudo guardar la configuración.';
+    setConfig(data);
+    return null;
+  }, []);
+
+  return { config, guardar };
+}
+
+export const ROL_EFECTIVO: Record<RolEfectivo, string> = { jefe: 'Jefe de patrulla', conductor: 'Conductor', apoyo: 'Apoyo' };
+const ORDEN_ROL: Record<RolEfectivo, number> = { jefe: 0, conductor: 1, apoyo: 2 };
+export const nombreEfectivo = (e: Pick<Efectivo, 'grado' | 'nombres' | 'apellidos'>) => `${e.grado} ${e.nombres} ${e.apellidos}`;
+export const ordenarPorRol = <T extends { rol: RolEfectivo | null }>(lista: T[]) =>
+  [...lista].sort((a, b) => ORDEN_ROL[a.rol ?? 'apoyo'] - ORDEN_ROL[b.rol ?? 'apoyo']);
+
+/** Tripulación actual de cada unidad (efectivos activos), agrupada por unidad_id. */
+export function useTripulaciones() {
+  const [porUnidad, setPorUnidad] = useState<Map<number, Efectivo[]>>(new Map());
+  useEffect(() => {
+    void supabase.from('efectivos').select('*').eq('activo', true).not('unidad_id', 'is', null).then(({ data }) => {
+      const m = new Map<number, Efectivo[]>();
+      (data ?? []).forEach((e) => m.set(e.unidad_id!, [...(m.get(e.unidad_id!) ?? []), e]));
+      m.forEach((lista, k) => m.set(k, ordenarPorRol(lista)));
+      setPorUnidad(m);
+    });
+  }, []);
+  return porUnidad;
+}
+
+export const textoRadio =(m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('es-PE', { maximumFractionDigits: 1 })} km` : `${m} m`);
 
 /**
  * Acuse de recibo: cuando la alerta llega a la pantalla de un operador conectado pasa a

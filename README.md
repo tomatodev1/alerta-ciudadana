@@ -78,6 +78,18 @@ Los modelos de face-api.js están en `public/modelos` (~7 MB) y solo se descarga
 Las alertas pasan a "Recibida" solas cuando aparecen en la bandeja de un operador conectado.
 Si nadie las recibe en 2 minutos, el ciudadano ve un aviso para llamar al 105.
 
+### Asignación automática y disponibilidad de patrulleros
+Ejecuta la migración `20261128000000_asignacion_automatica.sql` en el SQL Editor.
+- **Asignación automática:** al crearse una alerta se le asigna sola la unidad *Disponible* más
+  cercana dentro del radio (3 km por defecto). Si no hay ninguna, la alerta queda **No atendida** y se
+  asigna en cuanto un patrullero del radio quede disponible (o al ampliar el radio).
+  El radio y el interruptor se cambian en la bandeja (*Patrulleros*) o en la tabla `configuracion`.
+- **Disponible / No disponible:** el operador cambia cada patrullero desde la bandeja. Un patrullero
+  No disponible no recibe alertas. Mientras atiende una alerta queda No disponible y vuelve a
+  Disponible al finalizarla o cancelarla.
+- **No atendidas:** alertas abiertas sin patrullero. Se ven en la bandeja (contador y filtro) y en el
+  dashboard (KPI y filtro de estado de la tabla).
+
 ## Dashboard de monitoreo (`/dashboard`)
 Panel para gestores MININTER con KPI, gráficos por tipo, zona y evolución, y detalle de alertas
 (datos reales de la tabla `alertas`, en tiempo real). Se abre desde la landing (botón **Dashboard**).
@@ -93,6 +105,15 @@ Configuración (una sola vez), en `supabase/datos-demo/`:
    y ejecuta `03_cuenta_gestor_dashboard.sql`.
 2. Carga los datos de demostración: `01_alertas_dashboard.sql` (12 ciudadanos demo y 240 alertas
    de los últimos 12 meses con su historial). Para borrarlos: `02_limpiar_datos_demo.sql`.
+3. Personal policial simulado: `04_efectivos_demo.sql` (requiere la migración
+   `20261128000000_asignacion_automatica.sql` y el paso 2). Crea 13 efectivos (tripulación de las
+   4 unidades y 3 sin unidad) y quiénes atendieron cada alerta. Se puede volver a ejecutar; si
+   recargas las alertas demo, ejecútalo de nuevo.
+
+El dashboard incluye **Desempeño del personal policial**: ranking de efectivos por emergencias
+atendidas, quiénes no atendieron ninguna, emergencias en curso, tiempo promedio y última atención
+(según el tipo y el periodo filtrados). El detalle de cada emergencia muestra los efectivos que la atendieron.
+En la operación real la tripulación de cada atención se guarda sola al asignar la unidad (tabla `alerta_efectivos`).
 
 Los operadores de la Central 105 también pueden abrir el dashboard.
 

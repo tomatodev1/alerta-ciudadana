@@ -94,6 +94,40 @@ export interface Unidad {
   actualizado_en: string;
 }
 
+export type RolEfectivo = 'jefe' | 'conductor' | 'apoyo';
+
+/** Efectivo policial; unidad_id null = sin unidad asignada. */
+export interface Efectivo {
+  id: number;
+  cip: string;
+  grado: string;
+  nombres: string;
+  apellidos: string;
+  comisaria_id: number;
+  unidad_id: number | null;
+  rol: RolEfectivo | null;
+  telefono: string | null;
+  activo: boolean;
+  creado_en: string;
+}
+
+/** Tripulación que atendió una alerta (se guarda al asignar la unidad). */
+export interface AlertaEfectivo {
+  alerta_id: string;
+  efectivo_id: number;
+  unidad_id: number;
+  rol: RolEfectivo;
+  asignado_en: string;
+}
+
+/** Fila única con los parámetros de la asignación automática de patrulleros. */
+export interface Configuracion {
+  id: boolean;
+  asignacion_automatica: boolean;
+  radio_asignacion_m: number;
+  actualizado_en: string;
+}
+
 export interface Alerta {
   id: string;
   codigo: string | null;
@@ -161,6 +195,9 @@ export interface Database {
       alerta_estados: Tabla<AlertaEstado>;
       evidencias: Tabla<Evidencia>;
       notificaciones: Tabla<Notificacion>;
+      configuracion: Tabla<Configuracion>;
+      efectivos: Tabla<Efectivo>;
+      alerta_efectivos: Tabla<AlertaEfectivo>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -179,6 +216,7 @@ export interface Database {
       canal_envio: CanalEnvio;
       tipo_evidencia: TipoEvidencia;
       estado_unidad: EstadoUnidad;
+      rol_efectivo: RolEfectivo;
     };
     CompositeTypes: Record<string, never>;
   };

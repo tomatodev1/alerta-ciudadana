@@ -9,7 +9,7 @@ import { transcurrido, useAhora } from '@/hooks/useAhora';
 import type { Alerta, AlertaEstado, Unidad } from '@/types/database.types';
 import { ETIQUETA_CORTA, ETIQUETA_ESTADO, esActiva, fechaHora, iconoTipo, useTipos } from '@/features/alertas/comun';
 import { Dato, LineaTiempo } from '@/features/alertas/componentes';
-import { acusarRecibo, ciudadanosDe, PRIORIDAD, type Ciudadano } from './datos';
+import { acusarRecibo, ciudadanosDe, esNoAtendida, MOTIVO_NO_DISPONIBLE, PRIORIDAD, textoDisponibilidad, textoRadio, useConfiguracion, useTripulaciones, nombreEfectivo, ROL_EFECTIVO, type Ciudadano } from './datos';
 import { ListaEvidencias } from '@/features/evidencias/ListaEvidencias';
 
 interface Cercana { unidad_id: number; codigo: string; placa: string; comisaria: string; distancia_m: number }
@@ -19,6 +19,8 @@ export default function DetalleAlertaCentralPage() {
   const { id = '' } = useParams();
   const { tipos } = useTipos();
   const ahora = useAhora(15_000);
+  const { config } = useConfiguracion();
+  const tripulaciones = useTripulaciones();
 
   const [alerta, setAlerta] = useState<Alerta | null>(null);
   const [historial, setHistorial] = useState<AlertaEstado[]>([]);
@@ -125,7 +127,10 @@ export default function DetalleAlertaCentralPage() {
               </p>
             </div>
           </div>
-          <span className={`insignia grande estado-${alerta.estado}`}>{ETIQUETA_CORTA[alerta.estado]}</span>
+          <span className="fila-icono">
+            {esNoAtendida(alerta) && <span className="insignia grande no-atendida">No atendida</span>}
+            <span className={`insignia grande estado-${alerta.estado}`}>{ETIQUETA_CORTA[alerta.estado]}</span>
+          </span>
         </div>
       </div>
 
@@ -185,9 +190,28 @@ export default function DetalleAlertaCentralPage() {
                   <Icon name="car" />
                   <div>
                     <strong>Unidad {unidad.codigo} · Patrullero {unidad.placa}</strong>
-                    <p>{unidad.efectivo_cargo} · {unidad.estado.replace(/_/g, ' ')}</p>
+                    <p>{unidad.efectivo_cargo} · {textoDisponibilidad(unidad.estado)}{MOTIVO_NO_DISPONIBLE[unidad.estado] && ` (${MOTIVO_NO_DISPONIBLE[unidad.estado]})`}</p>
+                    {!!tripulaciones.get(unidad.id)?.length && (
+                      <ul className="tripulacion-lista" aria-label="Tripulación de la unidad">
+                        {tripulaciones.get(unidad.id)!.map((e) => (
+                          <li key={e.id}>{e.rol ? `${ROL_EFECTIVO[e.rol]}: ` : ''}{nombreEfectivo(e)}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
+              )}
+
+              {!unidad && config && (
+                <p className="caja" style={{ margin: 0 }}>
+                  <Icon name="alert" />
+                  <span>
+                    <strong>No atendida: sin patrullero asignado.</strong>{' '}
+                    {config.asignacion_automatica
+                      ? `No hay patrulleros disponibles dentro de ${textoRadio(config.radio_asignacion_m)}. Se asignará solo en cuanto uno del radio quede disponible, o asígnalo a mano.`
+                      : 'La asignación automática está desactivada: asígnalo a mano.'}
+                  </span>
+                </p>
               )}
 
               {(alerta.estado === 'enviada' || alerta.estado === 'recibida') && (
@@ -207,7 +231,7 @@ export default function DetalleAlertaCentralPage() {
                         <li key={u.unidad_id}>
                           <span>
                             <strong>{u.codigo} · {u.placa}</strong>
-                            <small>{u.comisaria} · a {(u.distancia_m / 1000).toFixed(1)} km</small>
+                            <small>{u.comisaria} · a {(u.distancia_m / 1000).toFixed(1)} km{config && u.distancia_m > config.radio_asignacion_m ? ' (fuera del radio automático)' : ''}</small>
                           </span>
                           <Button className="btn-chico" cargando={ocupado === `unidad-${u.unidad_id}`} disabled={!!ocupado}
                             onClick={() => cambiar(`unidad-${u.unidad_id}`, { unidad_id: u.unidad_id, estado: 'en_atencion' }, `Unidad ${u.codigo} asignada. El ciudadano ya lo ve en su pantalla.`)}>

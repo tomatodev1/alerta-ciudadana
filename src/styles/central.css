@@ -8,7 +8,7 @@
 .bandeja-cabecera { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .bandeja-cabecera h1 { margin: 0 0 4px; }
 .bandeja-cabecera .texto-chico { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.contadores { list-style: none; padding: 0; margin: 0 0 20px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.contadores { list-style: none; padding: 0; margin: 0 0 20px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .contadores li { background: var(--surf); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; }
 .contadores strong { font-size: 1.75rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .contadores span { font-size: 0.8125rem; color: var(--muted); }
@@ -82,7 +82,36 @@
 .lista-unidades span { display: flex; flex-direction: column; }
 .lista-unidades small { color: var(--muted); font-size: 0.8125rem; }
 
+/* "No atendida": alerta abierta sin patrullero asignado */
+.insignia.no-atendida { color: var(--warn); border: 1px solid var(--warn); background: transparent; }
+.contadores li.no-atendidas strong { color: var(--warn); }
+
+/* Patrulleros: Disponible / No disponible y asignación automática */
+.bandeja-lado { display: flex; flex-direction: column; gap: 16px; }
+.bandeja-lado .bandeja-mapa { position: static; }
+.bandeja-lado .mapa-bandeja { height: min(calc(100vh - 220px), 520px); }
+.panel-patrulleros { display: flex; flex-direction: column; gap: 10px; }
+.panel-patrulleros .lbl { margin-bottom: 0; }
+.asignacion-auto { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.campo-radio { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.campo-radio label { font-size: 0.875rem; }
+.select {
+  min-height: var(--tap); min-width: 120px; padding: 0 12px; border-radius: var(--radius); font: inherit;
+  background: var(--bg); color: var(--text); border: 1.5px solid var(--border);
+}
+.select:focus-visible { border-color: var(--link); outline: 2px solid var(--link); outline-offset: 2px; }
+.select:disabled { opacity: .6; }
+.lista-patrulleros { list-style: none; padding: 0; margin: 0; }
+.lista-patrulleros li + li { border-top: 1px solid var(--border); }
+.lista-patrulleros .tripulacion { display: block; margin-top: 2px; }
+.tripulacion-lista { list-style: none; padding: 0; margin: 6px 0 0; font-size: 0.8125rem; color: var(--muted); }
+.insignia.disp-si { color: var(--link); border: 1px solid var(--link); background: transparent; }
+.insignia.disp-no { color: var(--muted); border: 1px solid var(--border); }
+
 @media (max-width: 1100px) {
+  .contadores { grid-template-columns: repeat(3, 1fr); }
+  .bandeja-lado { order: -1; }
+  .bandeja-lado .mapa-bandeja { height: 320px; }
   .bandeja-cuerpo, .detalle-grilla { grid-template-columns: 1fr; }
   .bandeja-mapa { position: static; order: -1; }
   .mapa-bandeja { height: 320px; }

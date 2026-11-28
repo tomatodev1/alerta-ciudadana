@@ -4,12 +4,17 @@ import type { ChartConfiguration } from 'chart.js';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
 import { useEstilosLanding } from '@/features/landing/hooks';
-import { ETIQUETA_CORTA, useTipos } from '@/features/alertas/comun';
+import { useTipos } from '@/features/alertas/comun';
+import { esNoAtendida } from '@/features/central/datos';
 import type { Alerta, EstadoAlerta } from '@/types/database.types';
 import { COLOR, Grafico } from './Grafico';
 import { OTRAS, ZONAS, zonaDe } from './zonas';
+import { DetalleAlertaModal, EstadoDetalle } from './DetalleAlertaModal';
+import { PersonalPolicial } from './PersonalPolicial';
 
-type Fila = Pick<Alerta, 'id' | 'codigo' | 'tipo_id' | 'estado' | 'recibida_en' | 'finalizada_en' | 'direccion'>;
+type Fila = Pick<Alerta, 'id' | 'codigo' | 'tipo_id' | 'estado' | 'recibida_en' | 'finalizada_en' | 'direccion' | 'unidad_id'>;
+/** Filtro de la tabla de detalle por estado. */
+type FiltroEstado = 'todos' | 'atendidas' | 'pendientes' | 'no_atendidas' | 'canceladas';
 
 const DIA = 86_400_000;
 const POR_PAGINA = 10;
@@ -40,7 +45,7 @@ async function cargarAlertas(): Promise<Fila[]> {
   const todas: Fila[] = [];
   for (let desdeFila = 0; ; desdeFila += 1000) {
     const { data, error } = await supabase.from('alertas')
-      .select('id, codigo, tipo_id, estado, recibida_en, finalizada_en, direccion')
+      .select('id, codigo, tipo_id, estado, recibida_en, finalizada_en, direccion, unidad_id')
       .order('recibida_en', { ascending: false })
       .range(desdeFila, desdeFila + 999);
     if (error) throw error;
@@ -84,6 +89,9 @@ export default function DashboardPage() {
   const desdeIso = invertido ? rango.hasta : rango.desde;
   const hastaIso = invertido ? rango.desde : rango.hasta;
   const [pagina, setPagina] = useState(0);
+  const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>('todos');
+  // Alerta abierta en el detalle completo (modal)
+  const [seleccionada, setSeleccionada] = useState<string | null>(null);
 
   const recargar = useCallback(async () => {
     try {
@@ -115,7 +123,7 @@ export default function DashboardPage() {
     return () => { document.title = anterior; };
   }, []);
 
-  useEffect(() => { setPagina(0); }, [filtroTipo, desdeIso, hastaIso]);
+  useEffect(() => { setPagina(0); }, [filtroTipo, desdeIso, hastaIso, filtroEstado]);
 
   const nombreTipo = useCallback((id: number) => tipos?.find((t) => t.id === id)?.nombre ?? `Tipo ${id}`, [tipos]);
 
@@ -132,6 +140,8 @@ export default function DashboardPage() {
     const atendidas = filtradas.filter((a) => a.estado === 'finalizada');
     const pendientes = filtradas.filter((a) => PENDIENTES.includes(a.estado));
     const canceladas = filtradas.length - atendidas.length - pendientes.length;
+    // No atendidas: siguen abiertas y ningún patrullero las atiende (subconjunto de las pendientes).
+    const noAtendidas = pendientes.filter(esNoAtendida);
     const tiempos = atendidas.map(minutos).filter((m): m is number => m !== null);
     const promedio = tiempos.length ? tiempos.reduce((s, m) => s + m, 0) / tiempos.length : 0;
 
@@ -177,7 +187,7 @@ export default function DashboardPage() {
     });
 
     return {
-      filtradas, atendidas, pendientes, canceladas, promedio, porTipo, porZona, unidad,
+      filtradas, atendidas, pendientes, noAtendidas, canceladas, promedio, porTipo, porZona, unidad,
       evolucion: { etiquetas, valores: etiquetas.map((k) => cubetas.get(k) ?? 0) },
       desde: new Date(desde),
       hasta: new Date(hasta),
@@ -185,8 +195,20 @@ export default function DashboardPage() {
     };
   }, [alertas, filtroTipo, desdeIso, hastaIso, tipos]);
 
-  const totalPaginas = Math.max(1, Math.ceil(datos.filtradas.length / POR_PAGINA));
-  const filasPagina = datos.filtradas.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA);
+  // La tabla además se puede filtrar por estado (no cambia los KPI ni los gráficos).
+  const filasTabla = filtroEstado === 'todos' ? datos.filtradas
+    : filtroEstado === 'atendidas' ? datos.atendidas
+    : filtroEstado === 'pendientes' ? datos.pendientes
+    : filtroEstado === 'no_atendidas' ? datos.noAtendidas
+    : datos.filtradas.filter((a) => a.estado === 'cancelada');
+  const totalPaginas = Math.max(1, Math.ceil(filasTabla.length / POR_PAGINA));
+  const filasPagina = filasTabla.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA);
+  const alertaSeleccionada = seleccionada ? alertas?.find((a) => a.id === seleccionada) : undefined;
+
+  function verNoAtendidas() {
+    setFiltroEstado('no_atendidas');
+    document.getElementById('tTabla')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   const pct = (n: number) => (datos.filtradas.length ? Math.round((n / datos.filtradas.length) * 100) : 0);
   const nombreFiltro = filtroTipo === 'todos' ? 'todos los tipos' : nombreTipo(Number(filtroTipo));
   const clave = `${filtroTipo}|${desdeIso}|${hastaIso}|${actualizado?.getTime() ?? 0}|${tipos?.length ?? 0}`;
@@ -338,7 +360,7 @@ export default function DashboardPage() {
                 onChange={(e) => cambiarFecha('hasta', e.target.value)} />
             </div>
             <div className="col-md-4 col-xl-2 d-flex gap-2">
-              <button type="button" className="btn btn-ac-outline w-100" onClick={() => { setFiltroTipo('todos'); elegirPeriodo('90'); }}>
+              <button type="button" className="btn btn-ac-outline w-100" onClick={() => { setFiltroTipo('todos'); setFiltroEstado('todos'); elegirPeriodo('90'); }}>
                 <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Restablecer
               </button>
             </div>
@@ -360,6 +382,9 @@ export default function DashboardPage() {
               sub={`${pct(datos.atendidas.length)} % del total${datos.canceladas ? ` · ${datos.canceladas} canceladas` : ''}`} />
             <Kpi clase="kpi-warn" icono="bi-hourglass-split" titulo="Alertas pendientes" valor={nf.format(datos.pendientes.length)} unidad="alertas"
               sub="Recibidas, en evaluación o en atención" />
+            <Kpi clase="kpi-no" icono="bi-exclamation-octagon-fill" titulo="Alertas no atendidas" valor={nf.format(datos.noAtendidas.length)} unidad="alertas"
+              sub="Abiertas y sin patrullero asignado"
+              accion={datos.noAtendidas.length > 0 ? { texto: 'Ver en la tabla', onClick: verNoAtendidas } : undefined} />
             <Kpi clase="kpi-time" icono="bi-stopwatch-fill" titulo="Tiempo promedio de respuesta" valor={datos.promedio.toFixed(1)} unidad="minutos"
               sub="Desde el registro hasta el cierre (solo atendidas)" />
           </div>
@@ -399,44 +424,68 @@ export default function DashboardPage() {
           </div>
         </section>
 
+        {/* Desempeño del personal policial */}
+        <PersonalPolicial alertas={datos.filtradas} recarga={actualizado?.getTime() ?? 0} claveFiltros={`${filtroTipo}|${desdeIso}|${hastaIso}`} />
+
         {/* Detalle de alertas */}
         <section aria-labelledby="tTabla" className="mt-3">
           <div className="card card-ac p-3">
             <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
               <div>
                 <h2 id="tTabla" className="h6 fw-bold mb-0">Detalle de alertas</h2>
-                <p className="small text-muted-ac mb-0">Registros según los filtros aplicados (más recientes primero).</p>
+                <p className="small text-muted-ac mb-0">Registros según los filtros aplicados (más recientes primero). Clic en una fila para ver el detalle completo.</p>
+              </div>
+              <div>
+                <label htmlFor="filtroEstado" className="form-label small fw-semibold mb-1">Estado</label>
+                <select id="filtroEstado" className="form-select form-select-sm" value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value as FiltroEstado)}>
+                  <option value="todos">Todos ({nf.format(datos.filtradas.length)})</option>
+                  <option value="atendidas">Atendidas ({nf.format(datos.atendidas.length)})</option>
+                  <option value="pendientes">Pendientes ({nf.format(datos.pendientes.length)})</option>
+                  <option value="no_atendidas">No atendidas ({nf.format(datos.noAtendidas.length)})</option>
+                  <option value="canceladas">Canceladas ({nf.format(datos.canceladas)})</option>
+                </select>
               </div>
             </div>
             <div className="table-responsive">
               <table className="table table-hover table-sm align-middle mb-2">
                 <thead className="table-light">
-                  <tr><th scope="col">Código</th><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Zona</th><th scope="col">Estado</th><th scope="col" className="text-end">Tiempo de respuesta (min)</th></tr>
+                  <tr>
+                    <th scope="col">Código</th><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Zona</th><th scope="col">Estado</th>
+                    <th scope="col" className="text-end">Tiempo de respuesta (min)</th><th scope="col"><span className="visually-hidden">Acciones</span></th>
+                  </tr>
                 </thead>
                 <tbody>
                   {filasPagina.map((a) => {
                     const z = zonaDe(a.direccion);
                     const m = minutos(a);
                     return (
-                      <tr key={a.id}>
+                      // Toda la fila abre el detalle con el ratón; con teclado se usa el botón "Ver detalle".
+                      <tr key={a.id} className="fila-alerta" onClick={() => setSeleccionada(a.id)}>
                         <td className="font-monospace small">{a.codigo}</td>
                         <td className="text-nowrap">{fechaHora(a.recibida_en)}</td>
                         <td>{nombreTipo(a.tipo_id)}</td>
                         <td>{z.zona}{z.distrito !== '—' && <span className="d-block small text-muted-ac">{z.distrito}</span>}</td>
-                        <td><EstadoBadge estado={a.estado} /></td>
+                        <td><EstadoDetalle alerta={a} /></td>
                         <td className="text-end">{m !== null && a.estado === 'finalizada' ? m.toFixed(0) : '—'}</td>
+                        <td className="text-end">
+                          <button type="button" className="btn btn-link btn-ver-detalle text-nowrap"
+                            onClick={(e) => { e.stopPropagation(); setSeleccionada(a.id); }}
+                            aria-label={`Ver detalle de la alerta ${a.codigo ?? ''}`}>
+                            Ver detalle <i className="bi bi-chevron-right" aria-hidden="true"></i>
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
                   {alertas && filasPagina.length === 0 && (
-                    <tr><td colSpan={6} className="text-center text-muted-ac py-4">No hay alertas con estos filtros.</td></tr>
+                    <tr><td colSpan={7} className="text-center text-muted-ac py-4">No hay alertas con estos filtros.</td></tr>
                   )}
                 </tbody>
               </table>
             </div>
             <nav className="d-flex flex-wrap gap-2 justify-content-between align-items-center" aria-label="Paginación de la tabla">
               <span className="small text-muted-ac" aria-live="polite">
-                Página {pagina + 1} de {totalPaginas} · {nf.format(datos.filtradas.length)} registros
+                Página {pagina + 1} de {totalPaginas} · {nf.format(filasTabla.length)} registros
               </span>
               <div className="btn-group">
                 <button type="button" className="btn btn-sm btn-ac-outline" disabled={pagina === 0} onClick={() => setPagina((p) => p - 1)}>
@@ -457,13 +506,23 @@ export default function DashboardPage() {
           <Link to="/">← Volver a la Landing Page</Link>
         </div>
       </footer>
+
+      {seleccionada && (
+        <DetalleAlertaModal alertaId={seleccionada} onCerrar={() => setSeleccionada(null)}
+          tipo={tipos?.find((t) => t.id === alertaSeleccionada?.tipo_id)} />
+      )}
     </div>
   );
 }
 
-function Kpi({ clase, icono, titulo, valor, unidad, sub }: { clase: string; icono: string; titulo: string; valor: string; unidad: string; sub: string }) {
+interface KpiProps {
+  clase: string; icono: string; titulo: string; valor: string; unidad: string; sub: string;
+  accion?: { texto: string; onClick: () => void };
+}
+
+function Kpi({ clase, icono, titulo, valor, unidad, sub, accion }: KpiProps) {
   return (
-    <div className="col-sm-6 col-xl-3">
+    <div className="col-sm-6 col-lg-4 col-xl">
       <div className={`card card-ac kpi-card ${clase} p-3 h-100`}>
         <div className="d-flex justify-content-between align-items-start mb-2">
           <div className="small fw-semibold text-muted-ac">{titulo}</div>
@@ -471,13 +530,12 @@ function Kpi({ clase, icono, titulo, valor, unidad, sub }: { clase: string; icon
         </div>
         <div><span className="kpi-valor">{valor}</span> <span className="kpi-unidad">{unidad}</span></div>
         <div className="small text-muted-ac">{sub}</div>
+        {accion && (
+          <button type="button" className="btn btn-link btn-ver-detalle p-0 text-start align-self-start" onClick={accion.onClick}>
+            {accion.texto} <i className="bi bi-arrow-down-short" aria-hidden="true"></i>
+          </button>
+        )}
       </div>
     </div>
   );
-}
-
-function EstadoBadge({ estado }: { estado: EstadoAlerta }) {
-  if (estado === 'finalizada') return <span className="badge text-bg-success"><i className="bi bi-check-circle" aria-hidden="true"></i> Atendida</span>;
-  if (estado === 'cancelada') return <span className="badge text-bg-secondary"><i className="bi bi-x-circle" aria-hidden="true"></i> Cancelada</span>;
-  return <span className="badge text-bg-warning"><i className="bi bi-hourglass-split" aria-hidden="true"></i> {ETIQUETA_CORTA[estado]}</span>;
 }

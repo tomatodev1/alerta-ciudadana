@@ -6,9 +6,10 @@ import { MapaBandeja } from '@/components/map/MapaBandeja';
 import { transcurrido, useAhora } from '@/hooks/useAhora';
 import type { EstadoAlerta } from '@/types/database.types';
 import { ETIQUETA_CORTA, esActiva, iconoTipo, useTipos } from '@/features/alertas/comun';
-import { PRIORIDAD, useBandeja, type AlertaBandeja } from './datos';
+import { PRIORIDAD, esNoAtendida, estaDisponible, textoDisponibilidad, useBandeja, type AlertaBandeja } from './datos';
+import { PanelPatrulleros } from './PanelPatrulleros';
 
-type Filtro = 'activas' | 'cerradas' | 'todas';
+type Filtro = 'activas' | 'no_atendidas' | 'cerradas' | 'todas';
 
 /** Panel de la Central 105: bandeja de alertas en tiempo real. */
 export default function BandejaPage() {
@@ -27,11 +28,13 @@ export default function BandejaPage() {
     return c;
   }, [alertas]);
   const activas = (alertas ?? []).filter((a) => esActiva(a.estado));
+  const noAtendidas = activas.filter(esNoAtendida);
 
   const lista = useMemo(() => {
-    const base = (alertas ?? []).filter((a) => filtro === 'todas' || (filtro === 'activas') === esActiva(a.estado));
+    const base = (alertas ?? []).filter((a) => filtro === 'todas'
+      || (filtro === 'no_atendidas' ? esNoAtendida(a) : (filtro === 'activas') === esActiva(a.estado)));
     // Activas: primero las más urgentes y, entre ellas, las que llevan más tiempo esperando.
-    return filtro === 'activas'
+    return filtro === 'activas' || filtro === 'no_atendidas'
       ? [...base].sort((a, b) => prioridadDe(a) - prioridadDe(b) || a.recibida_en.localeCompare(b.recibida_en))
       : base;
   }, [alertas, filtro, tipos]);
@@ -52,7 +55,7 @@ export default function BandejaPage() {
 
   if (!alertas) return <Cargando texto="Cargando la bandeja…" />;
 
-  const disponibles = unidades.filter((u) => u.estado === 'disponible').length;
+  const disponibles = unidades.filter((u) => estaDisponible(u.estado)).length;
 
   return (
     <div className="contenedor bandeja">
@@ -70,6 +73,7 @@ export default function BandejaPage() {
       </div>
 
       <ul className="contadores" aria-label="Resumen de alertas">
+        <li className="no-atendidas"><strong>{noAtendidas.length}</strong><span>No atendidas (sin patrullero)</span></li>
         <li><strong>{(conteo.enviada ?? 0) + (conteo.recibida ?? 0)}</strong><span>Por atender</span></li>
         <li><strong>{conteo.en_evaluacion ?? 0}</strong><span>En evaluación</span></li>
         <li><strong>{conteo.en_atencion ?? 0}</strong><span>En atención</span></li>
@@ -80,9 +84,9 @@ export default function BandejaPage() {
         <section aria-labelledby="titulo-lista">
           <h2 id="titulo-lista" className="oculto-visual">Lista de alertas</h2>
           <div className="filtros" role="group" aria-label="Filtrar alertas">
-            {(['activas', 'cerradas', 'todas'] as Filtro[]).map((f) => (
+            {(['activas', 'no_atendidas', 'cerradas', 'todas'] as Filtro[]).map((f) => (
               <button key={f} type="button" aria-pressed={filtro === f} className={filtro === f ? 'on' : ''} onClick={() => setFiltro(f)}>
-                {f === 'activas' ? `Activas (${activas.length})` : f === 'cerradas' ? 'Cerradas' : 'Todas'}
+                {f === 'activas' ? `Activas (${activas.length})` : f === 'no_atendidas' ? `No atendidas (${noAtendidas.length})` : f === 'cerradas' ? 'Cerradas' : 'Todas'}
               </button>
             ))}
           </div>
@@ -90,7 +94,9 @@ export default function BandejaPage() {
           {lista.length === 0 ? (
             <div className="card vacio">
               <Icon name="check-circle" size={28} />
-              <p>{filtro === 'activas' ? 'No hay alertas activas. Las nuevas aparecerán aquí automáticamente.' : 'No hay alertas para mostrar.'}</p>
+              <p>{filtro === 'activas' ? 'No hay alertas activas. Las nuevas aparecerán aquí automáticamente.'
+                : filtro === 'no_atendidas' ? 'Todas las alertas abiertas tienen un patrullero asignado.'
+                : 'No hay alertas para mostrar.'}</p>
             </div>
           ) : (
             <ul className="items-bandeja" aria-live="polite">
@@ -106,6 +112,7 @@ export default function BandejaPage() {
                           <strong>{tipo?.nombre ?? 'Alerta'}</strong>
                           {nuevas.has(a.id) && <span className="insignia nueva">Nueva</span>}
                           <span className={`insignia prioridad p${p}`}>Prioridad {PRIORIDAD[p].toLowerCase()}</span>
+                          {esNoAtendida(a) && <span className="insignia no-atendida">No atendida</span>}
                         </span>
                         <small>{a.codigo} · {a.ciudadano ? `${a.ciudadano.nombres} ${a.ciudadano.apellidos}` : 'Ciudadano'}</small>
                         <small>{a.direccion ?? `${a.latitud.toFixed(4)}, ${a.longitud.toFixed(4)}`}{a.ubicacion_manual ? ' · ubicación manual' : ''}</small>
@@ -122,11 +129,12 @@ export default function BandejaPage() {
           )}
         </section>
 
+        <div className="bandeja-lado">
         <section className="card tarjeta-mapa bandeja-mapa" aria-label="Mapa de alertas activas y unidades">
           <MapaBandeja
-            alertas={activas.map((a) => ({ id: a.id, lat: a.latitud, lng: a.longitud, prioridad: prioridadDe(a), titulo: `${a.codigo} · ${tipos?.find((t) => t.id === a.tipo_id)?.nombre ?? ''}` }))}
+            alertas={activas.map((a) => ({ id: a.id, lat: a.latitud, lng: a.longitud, prioridad: prioridadDe(a), titulo: `${a.codigo} · ${tipos?.find((t) => t.id === a.tipo_id)?.nombre ?? ''}${esNoAtendida(a) ? ' · No atendida' : ''}` }))}
             unidades={unidades.filter((u) => u.latitud != null && u.longitud != null).map((u) => ({
-              id: u.id, lat: u.latitud!, lng: u.longitud!, disponible: u.estado === 'disponible', titulo: `${u.codigo} · ${u.estado.replace(/_/g, ' ')}`,
+              id: u.id, lat: u.latitud!, lng: u.longitud!, disponible: estaDisponible(u.estado), titulo: `${u.codigo} · ${textoDisponibilidad(u.estado)}`,
             }))}
             onElegir={(id) => navigate(`/central/alertas/${id}`)}
             etiqueta="Mapa con las alertas activas y las unidades policiales"
@@ -136,10 +144,13 @@ export default function BandejaPage() {
             <span className="mk-alerta p1" aria-hidden="true" /> Alta
             <span className="mk-alerta p2" aria-hidden="true" /> Media
             <span className="mk-alerta p3" aria-hidden="true" /> Baja
-            <span className="mk-unidad" aria-hidden="true" /> Unidad disponible
-            <span className="mk-unidad ocupada" aria-hidden="true" /> Ocupada
+            <span className="mk-unidad" aria-hidden="true" /> Patrullero disponible
+            <span className="mk-unidad ocupada" aria-hidden="true" /> No disponible
           </p>
         </section>
+
+        <PanelPatrulleros unidades={unidades} alertas={alertas} />
+        </div>
       </div>
     </div>
   );
