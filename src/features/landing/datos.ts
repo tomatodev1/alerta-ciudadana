@@ -8,21 +8,12 @@ import type { EstadoAlerta, TipoIncidente } from '@/types/database.types';
 
 /** Respaldo cuando no hay sesión (RLS solo permite leer el catálogo a usuarios autenticados). */
 export const TIPOS_RESPALDO: TipoIncidente[] = [
-  { id: 1, nombre: 'Robo / Asalto', icono: 'wallet', prioridad: 1, institucion_id: 1 },
-  { id: 2, nombre: 'Violencia', icono: 'user-x', prioridad: 1, institucion_id: 1 },
-  { id: 3, nombre: 'Accidente', icono: 'car', prioridad: 2, institucion_id: 1 },
-  { id: 4, nombre: 'Persona en peligro', icono: 'alert', prioridad: 1, institucion_id: 1 },
-  { id: 5, nombre: 'Perturbación pública', icono: 'megaphone', prioridad: 3, institucion_id: 1 },
-  { id: 6, nombre: 'Otro', icono: 'more', prioridad: 3, institucion_id: 1 },
-  { id: 7, nombre: 'Incendio', icono: 'flame', prioridad: 1, institucion_id: 2 },
-  { id: 8, nombre: 'Rescate', icono: 'lifebuoy', prioridad: 1, institucion_id: 2 },
-  { id: 9, nombre: 'Fuga de gas', icono: 'wind', prioridad: 1, institucion_id: 2 },
-  { id: 10, nombre: 'Emergencia médica', icono: 'heart-pulse', prioridad: 1, institucion_id: 3 },
-  { id: 11, nombre: 'Persona inconsciente', icono: 'bed', prioridad: 1, institucion_id: 3 },
-  { id: 12, nombre: 'Herido grave', icono: 'bandage', prioridad: 1, institucion_id: 3 },
-  { id: 13, nombre: 'Violencia familiar', icono: 'home-alert', prioridad: 1, institucion_id: 4 },
-  { id: 14, nombre: 'Violencia sexual', icono: 'shield-alert', prioridad: 1, institucion_id: 4 },
-  { id: 15, nombre: 'Maltrato infantil', icono: 'baby', prioridad: 1, institucion_id: 4 },
+  { id: 1, nombre: 'Robo / Asalto', icono: 'wallet', prioridad: 1 },
+  { id: 2, nombre: 'Violencia', icono: 'user-x', prioridad: 1 },
+  { id: 3, nombre: 'Accidente', icono: 'car', prioridad: 2 },
+  { id: 4, nombre: 'Persona en peligro', icono: 'alert', prioridad: 1 },
+  { id: 5, nombre: 'Perturbación pública', icono: 'megaphone', prioridad: 3 },
+  { id: 6, nombre: 'Otro', icono: 'more', prioridad: 3 },
 ];
 
 /** Nombre de ícono guardado en la BD → clase de Bootstrap Icons. */
@@ -33,15 +24,6 @@ const ICONOS: Record<string, string> = {
   alert: 'bi-exclamation-triangle-fill',
   megaphone: 'bi-megaphone-fill',
   more: 'bi-three-dots',
-  flame: 'bi-fire',
-  lifebuoy: 'bi-life-preserver',
-  wind: 'bi-wind',
-  'heart-pulse': 'bi-heart-pulse-fill',
-  bed: 'bi-person-fill-down',
-  bandage: 'bi-bandaid-fill',
-  'home-alert': 'bi-house-exclamation-fill',
-  'shield-alert': 'bi-shield-exclamation',
-  baby: 'bi-person-hearts',
 };
 
 export interface Canal { numero: string; nombre: string }
@@ -54,9 +36,6 @@ export interface GuiaTipo {
 }
 
 const POLICIA: Canal = { numero: '105', nombre: 'Policía Nacional' };
-const BOMBEROS: Canal = { numero: '116', nombre: 'Bomberos' };
-const SAMU: Canal = { numero: '106', nombre: 'SAMU' };
-const LINEA100: Canal = { numero: '100', nombre: 'Línea 100' };
 
 const GUIAS: Record<number, GuiaTipo> = {
   1: {
@@ -117,96 +96,6 @@ const GUIAS: Record<number, GuiaTipo> = {
       'Describe la situación de forma breve y clara.',
       'Incluye la ubicación exacta y si hay personas en riesgo.',
       'Ante incendios llama al 116; ante urgencias médicas, al 106.',
-    ],
-  },
-  7: {
-    color: '#dc2626',
-    descripcion: 'Fuego en viviendas, locales, vehículos o pastizales.',
-    canal: BOMBEROS,
-    pasos: [
-      'Sal del lugar de inmediato y no uses ascensores.',
-      'Si hay humo, avanza agachado y cubre tu nariz y boca.',
-      'Llama al 116 e indica si hay personas atrapadas.',
-    ],
-  },
-  8: {
-    color: '#ea580c',
-    descripcion: 'Personas atrapadas, caídas en altura, derrumbes o rescate acuático.',
-    canal: BOMBEROS,
-    pasos: [
-      'No intentes el rescate si te pones en riesgo.',
-      'Mantén contacto verbal con la persona y tranquilízala.',
-      'Indica el acceso más rápido al lugar para la unidad de rescate.',
-    ],
-  },
-  9: {
-    color: '#ca8a04',
-    descripcion: 'Olor a gas, balón de GLP con fuga o derrame de materiales peligrosos.',
-    canal: BOMBEROS,
-    pasos: [
-      'No enciendas luces, fósforos ni aparatos eléctricos.',
-      'Abre puertas y ventanas y cierra la llave del gas si es seguro.',
-      'Aléjate del lugar y llama al 116 desde afuera.',
-    ],
-  },
-  10: {
-    color: '#059669',
-    descripcion: 'Dolor de pecho, dificultad para respirar, convulsiones u otra urgencia de salud.',
-    canal: SAMU,
-    pasos: [
-      'Llama al 106 y describe los síntomas.',
-      'No le des comida, bebida ni medicinas sin indicación.',
-      'Sigue las instrucciones del médico por teléfono.',
-    ],
-  },
-  11: {
-    color: '#0d9488',
-    descripcion: 'Persona desmayada que no responde.',
-    canal: SAMU,
-    pasos: [
-      'Comprueba si respira; si no respira, inicia RCP si sabes hacerlo.',
-      'Si respira, colócala de costado (posición de seguridad).',
-      'No la dejes sola hasta que llegue la ambulancia.',
-    ],
-  },
-  12: {
-    color: '#16a34a',
-    descripcion: 'Heridas con sangrado abundante, fracturas o quemaduras graves.',
-    canal: SAMU,
-    pasos: [
-      'Presiona la herida con un paño limpio para detener el sangrado.',
-      'No muevas a la persona si pudo golpearse la cabeza o la columna.',
-      'Llama al 106 e indica cuántos heridos hay.',
-    ],
-  },
-  13: {
-    color: '#9333ea',
-    descripcion: 'Agresión física, psicológica o económica dentro del hogar.',
-    canal: LINEA100,
-    pasos: [
-      'Si estás en peligro inmediato, sal del lugar o pide ayuda a un vecino.',
-      'La Línea 100 es gratuita, confidencial y atiende las 24 horas.',
-      'Un equipo del Centro Emergencia Mujer puede acudir a ayudarte.',
-    ],
-  },
-  14: {
-    color: '#7e22ce',
-    descripcion: 'Acoso, tocamientos o violación.',
-    canal: LINEA100,
-    pasos: [
-      'Busca un lugar seguro y una persona de confianza.',
-      'Si es posible, no te bañes ni cambies de ropa: sirve como evidencia.',
-      'Acude a un establecimiento de salud: la atención es gratuita.',
-    ],
-  },
-  15: {
-    color: '#a21caf',
-    descripcion: 'Violencia o abandono contra niñas, niños o adolescentes.',
-    canal: LINEA100,
-    pasos: [
-      'Pon al niño o niña a salvo si puedes hacerlo sin riesgo.',
-      'Describe lo que viste y dónde ocurre.',
-      'La denuncia puede ser anónima y confidencial.',
     ],
   },
 };

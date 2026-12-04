@@ -1,51 +1,14 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { IconName } from '@/components/ui/Icon';
-import type { EstadoAlerta, Institucion, TipoIncidente, TipoUnidad } from '@/types/database.types';
+import type { EstadoAlerta, TipoIncidente } from '@/types/database.types';
 
-/** Ícono guardado en tipos_incidente.icono / instituciones.icono → ícono del sistema. */
+/** Ícono guardado en tipos_incidente.icono → ícono del sistema. */
 export function iconoTipo(icono: string): IconName {
   const mapa: Record<string, IconName> = {
     wallet: 'wallet', 'user-x': 'user-x', car: 'car', alert: 'alert', megaphone: 'megaphone', more: 'more',
-    flame: 'flame', lifebuoy: 'lifebuoy', wind: 'wind', 'heart-pulse': 'heart-pulse', bed: 'bed', bandage: 'bandage',
-    'home-alert': 'home-alert', 'shield-alert': 'shield-alert', baby: 'baby', shield: 'shield', users: 'users',
   };
   return mapa[icono] ?? 'alert';
-}
-
-/** Nombre de cada tipo de unidad ("Patrullero", "Ambulancia"…). */
-export const ETIQUETA_UNIDAD: Record<TipoUnidad, string> = {
-  patrullero: 'Patrullero',
-  motorizado: 'Motorizado',
-  autobomba: 'Autobomba',
-  unidad_rescate: 'Unidad de rescate',
-  ambulancia: 'Ambulancia',
-  equipo_intervencion: 'Equipo de intervención',
-};
-
-/** Institución de un tipo (los tipos guardados antes de esta versión no la traen: son de la Policía). */
-export const institucionDe = (tipo?: Pick<TipoIncidente, 'institucion_id'> | null) => tipo?.institucion_id ?? 1;
-
-/* Instituciones: Policía, Bomberos, SAMU y Línea 100. Respaldo si no hay conexión. */
-export const INSTITUCIONES_RESPALDO: Institucion[] = [
-  { id: 1, codigo: 'pnp', nombre: 'Policía Nacional del Perú', nombre_corto: 'Policía', telefono: '105', icono: 'shield', orden: 1 },
-  { id: 2, codigo: 'bomberos', nombre: 'Cuerpo General de Bomberos Voluntarios del Perú', nombre_corto: 'Bomberos', telefono: '116', icono: 'flame', orden: 2 },
-  { id: 3, codigo: 'samu', nombre: 'SAMU – Sistema de Atención Móvil de Urgencias', nombre_corto: 'SAMU', telefono: '106', icono: 'heart-pulse', orden: 3 },
-  { id: 4, codigo: 'linea100', nombre: 'Línea 100 – Programa Nacional Warmi Ñan (MIMP)', nombre_corto: 'Línea 100', telefono: '100', icono: 'users', orden: 4 },
-];
-let cacheInstituciones: Institucion[] | null = null;
-
-export function useInstituciones() {
-  const [instituciones, setInstituciones] = useState<Institucion[]>(cacheInstituciones ?? INSTITUCIONES_RESPALDO);
-  useEffect(() => {
-    if (cacheInstituciones) return;
-    supabase.from('instituciones').select('*').order('orden').then(({ data }) => {
-      if (!data?.length) return;
-      cacheInstituciones = data;
-      setInstituciones(data);
-    });
-  }, []);
-  return instituciones;
 }
 
 /** Orden de la línea de tiempo (RF-10). "cancelada" se muestra aparte. */

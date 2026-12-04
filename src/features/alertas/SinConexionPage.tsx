@@ -59,7 +59,7 @@ export default function SinConexionPage() {
           </li>
         </ul>
 
-        <a href={`tel:${principal.telefono ?? '105'}`} className="btn btn-primario btn-bloque"><Icon name="phone" /> Llamar al {principal.telefono ?? '105'}</a>
+        <a href="tel:105" className="btn btn-primario btn-bloque"><Icon name="phone" /> Llamar al 105</a>
         <a href={enlaceSms(principal, perfil?.dni)} className="btn btn-contorno btn-bloque"><Icon name="message" /> Enviar por SMS</a>
         {enLinea && <Button variante="texto" onClick={reintentarAhora}>Reintentar ahora</Button>}
         <Link to="/app" className="enlace">Volver al inicio</Link>
@@ -88,5 +88,5 @@ function enlaceSms(p: AlertaPendiente, dni?: string) {
     '- enviado desde AlertaCiudadana',
   ].filter(Boolean).join(' ');
   // "?&body=" funciona tanto en Android como en iOS.
-  return `sms:${p.telefono ?? NUMERO_SMS}?&body=${encodeURIComponent(texto)}`;
+  return `sms:${NUMERO_SMS}?&body=${encodeURIComponent(texto)}`;
 }

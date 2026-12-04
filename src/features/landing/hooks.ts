@@ -32,8 +32,8 @@ export function useTiposIncidente() {
     let activo = true;
     supabase
       .from('tipos_incidente')
-      .select('id, nombre, icono, prioridad, institucion_id')
-      .order('institucion_id')
+      .select('id, nombre, icono, prioridad')
+      .order('prioridad')
       .order('id')
       .then(({ data, error }) => {
         if (!activo || error || !data?.length) return;

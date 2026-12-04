@@ -10,8 +10,6 @@ export type DatosAlerta = NuevaAlerta & { id: string };
 export interface AlertaPendiente {
   datos: DatosAlerta;
   tipoNombre: string;
-  /** Teléfono de la institución (105, 116, 106 o 100) para llamar o enviar SMS sin internet. */
-  telefono?: string;
   guardadaEn: string;
   intentos: number;
   error?: string;
@@ -22,7 +20,7 @@ interface Estado {
   /** id local → id en el servidor de las alertas que ya se enviaron desde la cola */
   enviadas: Record<string, string>;
   enLinea: boolean;
-  guardar: (datos: DatosAlerta, tipoNombre: string, telefono?: string) => void;
+  guardar: (datos: DatosAlerta, tipoNombre: string) => void;
   reintentarAhora: () => void;
 }
 
@@ -105,9 +103,9 @@ export function ColaSinConexionProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [hayPorEnviar, procesar]);
 
-  const guardar = useCallback((datos: DatosAlerta, tipoNombre: string, telefono?: string) => {
+  const guardar = useCallback((datos: DatosAlerta, tipoNombre: string) => {
     setPendientes((prev) => {
-      const lista = [...prev.filter((p) => p.datos.id !== datos.id), { datos, tipoNombre, telefono, guardadaEn: new Date().toISOString(), intentos: 1 }];
+      const lista = [...prev.filter((p) => p.datos.id !== datos.id), { datos, tipoNombre, guardadaEn: new Date().toISOString(), intentos: 1 }];
       persistir(lista);
       return lista;
     });

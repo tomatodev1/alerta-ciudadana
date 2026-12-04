@@ -30,7 +30,6 @@ export function Tipos() {
                   </span>
                   <span>
                     <span className="h6 fw-bold d-block mb-1">{t.nombre}</span>
-                    <span className="badge text-bg-light border me-1">{t.canal.nombre} · {t.canal.numero}</span>
                     {t.prioridad === 1 && <span className="badge prioridad-alta">Prioridad alta</span>}
                   </span>
                 </span>

@@ -15,7 +15,6 @@ import NotificacionesPage from '@/features/notificaciones/NotificacionesPage';
 import PerfilPage from '@/features/perfil/PerfilPage';
 import BandejaPage from '@/features/central/BandejaPage';
 import DetalleAlertaCentralPage from '@/features/central/DetalleAlertaCentralPage';
-import UnidadesPage from '@/features/central/UnidadesPage';
 import NoEncontradaPage from '@/features/NoEncontradaPage';
 import { iniciarRegistroPaginas } from '@/lib/logs';
 
@@ -56,7 +55,6 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <BandejaPage /> },
           { path: 'alertas/:id', element: <DetalleAlertaCentralPage /> },
-          { path: 'unidades', element: <UnidadesPage /> },
         ],
       },
       // Se carga aparte (Bootstrap + Chart.js no entran en el bundle del sistema).

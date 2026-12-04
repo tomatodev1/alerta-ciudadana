@@ -111,8 +111,7 @@ begin
     v_ciudadanos := v_ciudadanos || v_id;
   end loop;
 
-  -- Las alertas demo son de tipos policiales: solo se usan unidades de la Policía (institución 1).
-  select array_agg(id order by id) into v_unidades from public.unidades where institucion_id = 1;
+  select array_agg(id order by id) into v_unidades from public.unidades;
   select id into v_operador from public.perfiles where rol in ('operador', 'admin') order by creado_en limit 1;
   select sum(x) into v_total_pesos from unnest(pesos) x;
 

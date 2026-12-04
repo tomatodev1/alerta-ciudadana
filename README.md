@@ -90,19 +90,6 @@ Ejecuta la migración `20261128000000_asignacion_automatica.sql` en el SQL Edito
 - **No atendidas:** alertas abiertas sin patrullero. Se ven en la bandeja (contador y filtro) y en el
   dashboard (KPI y filtro de estado de la tabla).
 
-## Instituciones, unidades y personal
-Migración `20261115000000_instituciones_personal.sql` y, **después** de ella y de
-`20261128000000_asignacion_automatica.sql`, la conciliación `20261203000000_conciliar_instituciones_asignacion.sql`
-(deja `validar_cambio_alerta`, `registrar_estado` y `asignar_unidad_automatica` con la lógica de ambas:
-la asignación automática solo usa unidades de la institución del tipo de alerta).
-- **Instituciones:** Policía (105), Bomberos (116), SAMU (106) y Línea 100. Cada tipo de incidente pertenece
-  a una (se agregan 9 tipos: incendio, rescate, fuga de gas, emergencia médica, persona inconsciente,
-  herido grave, violencia familiar, violencia sexual, maltrato infantil).
-- **Unidades** de cada institución (patrullero, autobomba, unidad de rescate, ambulancia, equipo de
-  intervención) con su sede. La central solo puede asignar unidades de la institución que corresponde.
-- **Personal** de cada unidad (nombre, grado o especialidad, función, quién está a cargo). El ciudadano
-  ve al personal de la unidad asignada a su alerta; la central lo gestiona en `/central/unidades`.
-
 ## Dashboard de monitoreo (`/dashboard`)
 Panel para gestores MININTER con KPI, gráficos por tipo, zona y evolución, y detalle de alertas
 (datos reales de la tabla `alertas`, en tiempo real). Se abre desde la landing (botón **Dashboard**).
@@ -153,9 +140,9 @@ select * from vista_eventos_log order by fecha_lima desc limit 100;
   pantalla (rutas normalizadas, p. ej. `/app/alertas/:id`) y eventos del sistema. **Nunca** envía DNI,
   correo, celular, nombres ni coordenadas. Respeta "Do Not Track".
 - Eventos: `login`, `login_error`, `sign_up`, `registro_paso`, `verificacion_identidad`, `sos_iniciado`
-  (origen: botón, atajo o voz), `alerta_enviada` / `alerta_en_cola` (institución, tipo, vía,
-  `segundos_desde_sos`), `alerta_reenviada`, `comando_voz_reconocido` / `comando_voz_cancelado`,
-  `evidencia_agregada`, `notificacion_abierta`, `central_cambio_alerta`, `dashboard_filtro`, `pwa_instalada`.
+  (origen: botón, atajo o voz), `alerta_enviada` / `alerta_en_cola` (tipo, vía, `segundos_desde_sos`),
+  `alerta_reenviada`, `comando_voz_reconocido` / `comando_voz_cancelado`, `evidencia_agregada`,
+  `notificacion_abierta`, `central_cambio_alerta`, `dashboard_filtro`, `pwa_instalada`.
 - Exportación normalizada a CSV y JSONL: `npm run exportar:ga4` (ver `scripts/analytics/exportar-ga4.mjs`).
   Requiere `GA4_PROPERTY_ID` y `GOOGLE_APPLICATION_CREDENTIALS` en `.env.local`. Los archivos quedan en
   `exports/ga4/` (no se suben a GitHub, igual que la carpeta `credenciales/`).

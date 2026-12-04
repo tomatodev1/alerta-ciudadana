@@ -14,7 +14,7 @@
  * Salida (carpeta exports/ga4/): un .csv y un .jsonl por reporte, con las mismas columnas:
  *   eventos.*      eventos por día, nombre de evento y dispositivo
  *   paginas.*      vistas por día, pantalla (ruta normalizada) y dispositivo
- *   alertas.*      alertas enviadas por institución, tipo y vía (requiere dimensiones personalizadas)
+ *   alertas.*      alertas enviadas por tipo y vía (requiere dimensiones personalizadas)
  *   tiempo_real.*  eventos de los últimos 30 minutos (con --tiempo-real)
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -56,9 +56,9 @@ const REPORTES = [
   },
   {
     // Necesita registrar en GA4 (Administrar → Definiciones personalizadas) las dimensiones de evento
-    // institucion, tipo_incidente y via, y la métrica segundos_desde_sos. Si no existen, se omite.
+    // tipo_incidente y via, y la métrica segundos_desde_sos. Si no existen, se omite.
     nombre: 'alertas',
-    dimensiones: ['date', 'eventName', 'customEvent:institucion', 'customEvent:tipo_incidente', 'customEvent:via'],
+    dimensiones: ['date', 'eventName', 'customEvent:tipo_incidente', 'customEvent:via'],
     metricas: ['eventCount', 'averageCustomEvent:segundos_desde_sos'],
     filtroEventos: ['alerta_enviada', 'alerta_en_cola', 'alerta_reenviada'],
     opcional: true,
@@ -128,7 +128,7 @@ async function reporteTiempoReal() {
 /** Nombres de columna en español, en snake_case. */
 const COLUMNAS = {
   date: 'fecha', eventName: 'evento', deviceCategory: 'dispositivo', pagePath: 'pantalla', minutesAgo: 'hace_minutos',
-  'customEvent:institucion': 'institucion', 'customEvent:tipo_incidente': 'tipo_incidente', 'customEvent:via': 'via',
+'customEvent:tipo_incidente': 'tipo_incidente', 'customEvent:via': 'via',
   eventCount: 'eventos', totalUsers: 'usuarios', activeUsers: 'usuarios_activos', screenPageViews: 'vistas',
   userEngagementDuration: 'segundos_interaccion', 'averageCustomEvent:segundos_desde_sos': 'promedio_segundos_desde_sos',
 };
