@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
+import { evento } from '@/lib/analitica';
 import { useAuth } from './useAuth';
 import type { NuevaAlerta } from '@/types/database.types';
 
@@ -9,6 +10,8 @@ export type DatosAlerta = NuevaAlerta & { id: string };
 export interface AlertaPendiente {
   datos: DatosAlerta;
   tipoNombre: string;
+  /** Teléfono de la institución (105, 116, 106 o 100) para llamar o enviar SMS sin internet. */
+  telefono?: string;
   guardadaEn: string;
   intentos: number;
   error?: string;
@@ -19,7 +22,7 @@ interface Estado {
   /** id local → id en el servidor de las alertas que ya se enviaron desde la cola */
   enviadas: Record<string, string>;
   enLinea: boolean;
-  guardar: (datos: DatosAlerta, tipoNombre: string) => void;
+  guardar: (datos: DatosAlerta, tipoNombre: string, telefono?: string) => void;
   reintentarAhora: () => void;
 }
 
@@ -74,7 +77,7 @@ export function ColaSinConexionProvider({ children }: { children: ReactNode }) {
     for (const p of actuales) {
       if (p.error) { restantes.push(p); continue; }
       const r = await insertarAlerta({ ...p.datos, canal: 'reintento_sin_conexion' });
-      if (r.ok) nuevasEnviadas[p.datos.id] = p.datos.id;
+      if (r.ok) { nuevasEnviadas[p.datos.id] = p.datos.id; evento('alerta_reenviada', { intentos: p.intentos + 1 }); }
       else restantes.push({ ...p, intentos: p.intentos + 1, ...(r.red ? {} : { error: 'No se pudo enviar. Llama al 105.' }) });
     }
     persistir(restantes);
@@ -102,9 +105,9 @@ export function ColaSinConexionProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [hayPorEnviar, procesar]);
 
-  const guardar = useCallback((datos: DatosAlerta, tipoNombre: string) => {
+  const guardar = useCallback((datos: DatosAlerta, tipoNombre: string, telefono?: string) => {
     setPendientes((prev) => {
-      const lista = [...prev.filter((p) => p.datos.id !== datos.id), { datos, tipoNombre, guardadaEn: new Date().toISOString(), intentos: 1 }];
+      const lista = [...prev.filter((p) => p.datos.id !== datos.id), { datos, tipoNombre, telefono, guardadaEn: new Date().toISOString(), intentos: 1 }];
       persistir(lista);
       return lista;
     });

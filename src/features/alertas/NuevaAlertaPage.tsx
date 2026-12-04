@@ -3,12 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useUbicacion } from '@/hooks/useUbicacion';
 import { useColaSinConexion, insertarAlerta, type DatosAlerta } from '@/hooks/useColaSinConexion';
+import { evento } from '@/lib/analitica';
 import { buscarDireccion, direccionDe, type Direccion, type ResultadoBusqueda } from '@/lib/geocodificar';
 import { Mapa, type Punto } from '@/components/map/Mapa';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import type { TipoIncidente } from '@/types/database.types';
-import { hora, iconoTipo, useTipos } from './comun';
+import { hora, iconoTipo, institucionDe, useInstituciones, useTipos } from './comun';
 
 /** Centro de Lima: punto de partida del pin si no hay GPS. */
 const LIMA: Punto = { lat: -12.0464, lng: -77.0428 };
@@ -27,9 +28,14 @@ export default function NuevaAlertaPage() {
   const iniciada = useRef<string>(estadoRuta?.iniciada ?? new Date().toISOString());
   const porVoz = !!estadoRuta?.porVoz;
   const { tipos, error: errorTipos } = useTipos();
+  const instituciones = useInstituciones();
   const cola = useColaSinConexion();
 
+  // ¿A quién necesitas? Policía por defecto: así el flujo sigue siendo de 3 toques.
+  const [institucionId, setInstitucionId] = useState(1);
   const [tipo, setTipo] = useState<TipoIncidente | null>(null);
+  const institucion = instituciones.find((i) => i.id === institucionId) ?? instituciones[0];
+  const tiposVisibles = (tipos ?? []).filter((t) => institucionDe(t) === institucionId);
   const [pantallaMovil, setPantallaMovil] = useState<'tipo' | 'ubicacion'>('tipo');
   // Ubicación elegida a mano (pin arrastrado o dirección buscada). null = se usa el GPS.
   const [manual, setManual] = useState<{ punto: Punto; direccion: Direccion | null } | null>(null);
@@ -45,6 +51,11 @@ export default function NuevaAlertaPage() {
   function elegirTipo(t: TipoIncidente) {
     setTipo(t);
     setPantallaMovil('ubicacion');
+  }
+
+  function elegirInstitucion(id: number) {
+    setInstitucionId(id);
+    if (tipo && institucionDe(tipo) !== id) setTipo(null);
   }
 
   async function moverPin(p: Punto) {
@@ -73,14 +84,25 @@ export default function NuevaAlertaPage() {
     };
 
     // Sin señal: la alerta se guarda en el dispositivo y se envía sola al volver la conexión.
+    // Datos del envío para Google Analytics (sin datos personales ni coordenadas).
+    const metricasEnvio = (via: 'directo' | 'cola_sin_conexion') => ({
+      institucion: institucion.codigo,
+      tipo_incidente: tipo.nombre,
+      via,
+      ubicacion_manual: !!manual,
+      por_voz: porVoz,
+      segundos_desde_sos: Math.round((Date.now() - new Date(iniciada.current).getTime()) / 1000),
+    });
     const aCola = () => {
-      cola.guardar(datos, tipo.nombre);
+      evento('alerta_en_cola', metricasEnvio('cola_sin_conexion'));
+      cola.guardar(datos, tipo.nombre, institucion.telefono);
       navigate('/app/sin-conexion', { replace: true, state: { id: datos.id } });
     };
     if (!navigator.onLine) { aCola(); return; }
 
     const r = await insertarAlerta(datos);
     if (r.ok) {
+      evento('alerta_enviada', metricasEnvio('directo'));
       navigate(`/app/alertas/${datos.id}`, { replace: true, state: { recienEnviada: true } });
       return;
     }
@@ -92,7 +114,7 @@ export default function NuevaAlertaPage() {
   }
 
   if (fase === 'enviando') {
-    return <Enviando tipo={tipo!} punto={punto} iniciada={iniciada.current} />;
+    return <Enviando tipo={tipo!} punto={punto} iniciada={iniciada.current} destino={`${institucion.nombre_corto} (${institucion.telefono})`} />;
   }
 
   return (
@@ -104,12 +126,30 @@ export default function NuevaAlertaPage() {
           <p className="texto-chico paso-toque">Toque 2 de 3 <span className="solo-escritorio">· Elige el tipo y envía</span></p>
         </div>
         <ProgresoToques actual={2} />
+
+        {/* ¿A quién necesitas? (Policía, Bomberos, SAMU, Línea 100) */}
+        <div>
+          <p className="lbl" id="titulo-institucion">¿A QUIÉN NECESITAS?</p>
+          <div className="selector-institucion" role="radiogroup" aria-labelledby="titulo-institucion">
+            {instituciones.map((i) => (
+              <button key={i.id} type="button" role="radio" aria-checked={institucionId === i.id}
+                className={`opcion-institucion${institucionId === i.id ? ' elegido' : ''}`} onClick={() => elegirInstitucion(i.id)}>
+                <Icon name={iconoTipo(i.icono)} size={20} />
+                <span><strong>{i.nombre_corto}</strong><small>{i.telefono}</small></span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <h1 id="titulo-tipo">¿Qué está ocurriendo?</h1>
         <p className="muted solo-movil">Toca una opción. Tu ubicación se envía automáticamente.</p>
 
-        {errorTipos && <p className="alerta-form" role="alert">No pudimos cargar los tipos de incidente. Recarga la página o llama al 105.</p>}
+        {errorTipos && <p className="alerta-form" role="alert">No pudimos cargar los tipos de incidente. Recarga la página o llama al {institucion.telefono}.</p>}
         <div className="grilla-tipos" role="radiogroup" aria-labelledby="titulo-tipo">
-          {(tipos ?? []).map((t) => (
+          {tipos && tiposVisibles.length === 0 && (
+            <p className="texto-chico">Aún no hay tipos para {institucion.nombre_corto}. Llama al {institucion.telefono}.</p>
+          )}
+          {tiposVisibles.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -184,7 +224,7 @@ export default function NuevaAlertaPage() {
             <Icon name="alert" />
             <div>
               <strong>{error}</strong>
-              <p><a href="tel:105">Llamar al 105</a></p>
+              <p><a href={`tel:${institucion.telefono}`}>Llamar al {institucion.telefono}</a></p>
             </div>
           </div>
         )}
@@ -247,7 +287,7 @@ function BuscarDireccion({ onElegir }: { onElegir: (r: ResultadoBusqueda) => voi
 }
 
 /** E12 / C13 · Enviando alerta… */
-function Enviando({ tipo, punto, iniciada }: { tipo: TipoIncidente; punto: Punto; iniciada: string }) {
+function Enviando({ tipo, punto, iniciada, destino }: { tipo: TipoIncidente; punto: Punto; iniciada: string; destino: string }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titulo.current?.focus(); }, []);
   return (
@@ -259,7 +299,7 @@ function Enviando({ tipo, punto, iniciada }: { tipo: TipoIncidente; punto: Punto
         <ul className="resumen">
           <li><span className="check-circulo" aria-hidden="true"><Icon name="check" size={14} /></span><span>Ubicación GPS</span><small>{punto.lat.toFixed(4)}, {punto.lng.toFixed(4)}</small></li>
           <li><span className="check-circulo" aria-hidden="true"><Icon name="check" size={14} /></span><span>Fecha y hora</span><small>{new Date(iniciada).toLocaleString('es-PE', { timeZone: 'America/Lima' })}</small></li>
-          <li><span className="spinner spinner-sm" aria-hidden="true" /><span>Enviando a la Central 105</span></li>
+          <li><span className="spinner spinner-sm" aria-hidden="true" /><span>Enviando a {destino}</span></li>
         </ul>
         <p className="texto-chico centro"><Icon name="lock" size={14} /> Datos cifrados hacia MININTER / PNP</p>
       </div>

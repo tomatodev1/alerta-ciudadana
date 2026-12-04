@@ -63,11 +63,39 @@ export interface Preferencias {
   notif_correo: boolean;
 }
 
+export type TipoUnidad = 'patrullero' | 'motorizado' | 'autobomba' | 'unidad_rescate' | 'ambulancia' | 'equipo_intervencion';
+
+/** Policía (105), Bomberos (116), SAMU (106), Línea 100. */
+export interface Institucion {
+  id: number;
+  codigo: string;
+  nombre: string;
+  nombre_corto: string;
+  telefono: string;
+  icono: string;
+  orden: number;
+}
+
 export interface TipoIncidente {
   id: number;
   nombre: string;
   icono: string;
   prioridad: number;
+  institucion_id: number;
+}
+
+/** Personal que va en una unidad (patrulla, autobomba, ambulancia, equipo). */
+export interface Personal {
+  id: number;
+  unidad_id: number;
+  nombres: string;
+  apellidos: string;
+  cargo: string;
+  funcion: string;
+  es_jefe: boolean;
+  telefono: string | null;
+  codigo_institucional: string | null;
+  creado_en: string;
 }
 
 export interface Comisaria {
@@ -84,7 +112,10 @@ export interface Unidad {
   id: number;
   codigo: string;
   placa: string;
-  comisaria_id: number;
+  comisaria_id: number | null;
+  institucion_id: number;
+  tipo: TipoUnidad;
+  sede: string | null;
   efectivo_cargo: string;
   telefono: string | null;
   estado: EstadoUnidad;
@@ -208,6 +239,8 @@ export interface Database {
       contactos_confianza: Tabla<ContactoConfianza>;
       preferencias: Tabla<Preferencias>;
       tipos_incidente: Tabla<TipoIncidente>;
+      instituciones: Tabla<Institucion>;
+      personal: Tabla<Personal, Omit<Personal, 'id' | 'creado_en'>>;
       comisarias: Tabla<Comisaria>;
       unidades: Tabla<Unidad>;
       alertas: Tabla<Alerta, NuevaAlerta>;
@@ -226,7 +259,7 @@ export interface Database {
       esta_verificado: { Args: Record<string, never>; Returns: boolean };
       unidades_cercanas: {
         Args: { p_alerta: string; p_limite?: number };
-        Returns: { unidad_id: number; codigo: string; placa: string; comisaria: string; distancia_m: number }[];
+        Returns: { unidad_id: number; codigo: string; placa: string; base: string; tipo: TipoUnidad; distancia_m: number }[];
       };
       registrar_eventos: { Args: { p_eventos: NuevoEventoLog[] }; Returns: number };
     };
@@ -239,6 +272,7 @@ export interface Database {
       estado_unidad: EstadoUnidad;
       rol_efectivo: RolEfectivo;
       categoria_evento: CategoriaEvento;
+      tipo_unidad: TipoUnidad;
     };
     CompositeTypes: Record<string, never>;
   };

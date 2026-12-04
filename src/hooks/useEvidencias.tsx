@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
+import { evento } from '@/lib/analitica';
 import { useAuth } from './useAuth';
 import { subirConProgreso } from '@/lib/subirArchivo';
 import { comprimirImagen, extension, MAX_BYTES, mimeBase, tipoDeMime } from '@/lib/medios';
@@ -64,6 +65,7 @@ export function EvidenciasProvider({ children }: { children: ReactNode }) {
         throw new Error('No se pudo registrar la evidencia.');
       }
       actualizar(item.id, { estado: 'listo', progreso: 1 });
+      evento('evidencia_agregada', { tipo_evidencia: item.tipo, kb: Math.round(archivo.size / 1024) });
       archivos.current.delete(item.id);
     } catch (e) {
       cancelaciones.current.delete(item.id);

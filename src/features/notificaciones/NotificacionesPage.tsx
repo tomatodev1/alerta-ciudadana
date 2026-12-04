@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useNotificaciones, navegadorPermiteAvisos } from '@/hooks/useNotificaciones';
+import { evento } from '@/lib/analitica';
 import { usePreferencias } from '@/hooks/usePreferencias';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Interruptor } from '@/components/ui/Interruptor';
@@ -29,6 +30,7 @@ export default function NotificacionesPage() {
   const navigate = useNavigate();
 
   function abrir(n: Notificacion) {
+    evento('notificacion_abierta', { leida_antes: n.leida });
     if (!n.leida) void marcarLeida(n.id);
     if (n.alerta_id) navigate(`/app/alertas/${n.alerta_id}`);
   }

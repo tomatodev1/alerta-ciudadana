@@ -1,23 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
+import { evento } from '@/lib/analitica';
 import { Mapa } from '@/components/map/Mapa';
 import { Button } from '@/components/ui/Button';
 import { Cargando } from '@/components/ui/Cargando';
 import { Icon } from '@/components/ui/Icon';
 import { transcurrido, useAhora } from '@/hooks/useAhora';
-import type { Alerta, AlertaEstado, Unidad } from '@/types/database.types';
-import { ETIQUETA_CORTA, ETIQUETA_ESTADO, esActiva, fechaHora, iconoTipo, useTipos } from '@/features/alertas/comun';
-import { Dato, LineaTiempo } from '@/features/alertas/componentes';
-import { acusarRecibo, ciudadanosDe, esNoAtendida, MOTIVO_NO_DISPONIBLE, PRIORIDAD, textoDisponibilidad, textoRadio, useConfiguracion, useTripulaciones, nombreEfectivo, ROL_EFECTIVO, type Ciudadano } from './datos';
+import type { Alerta, AlertaEstado, Efectivo, TipoUnidad, Unidad } from '@/types/database.types';
+import {
+  ETIQUETA_CORTA, ETIQUETA_ESTADO, ETIQUETA_UNIDAD, esActiva, fechaHora, iconoTipo, institucionDe, useInstituciones, useTipos,
+} from '@/features/alertas/comun';
+import { Dato, LineaTiempo, Tripulacion } from '@/features/alertas/componentes';
+import {
+  acusarRecibo, ciudadanosDe, esNoAtendida, MOTIVO_NO_DISPONIBLE, PRIORIDAD, textoDisponibilidad, textoRadio, useConfiguracion,
+  useTripulaciones, nombreEfectivo, ROL_EFECTIVO, type Ciudadano,
+} from './datos';
 import { ListaEvidencias } from '@/features/evidencias/ListaEvidencias';
 
-interface Cercana { unidad_id: number; codigo: string; placa: string; comisaria: string; distancia_m: number }
+interface Cercana { unidad_id: number; codigo: string; placa: string; base: string; tipo: TipoUnidad; distancia_m: number }
 
 /** Detalle de una alerta para el operador: datos, ciudadano, unidades cercanas y cambio de estado. */
 export default function DetalleAlertaCentralPage() {
   const { id = '' } = useParams();
   const { tipos } = useTipos();
+  const instituciones = useInstituciones();
   const ahora = useAhora(15_000);
   const { config } = useConfiguracion();
   const tripulaciones = useTripulaciones();
@@ -88,11 +95,17 @@ export default function DetalleAlertaCentralPage() {
     setOcupado(null);
     setConfirmarCancelar(false);
     if (e || !data) {
-      setError(e?.message.includes('cerrada') || e?.message.includes('disponible') ? e.message : 'No se pudo actualizar la alerta. Inténtalo de nuevo.');
+      setError(/cerrada|disponible|institución/.test(e?.message ?? '') ? e!.message : 'No se pudo actualizar la alerta. Inténtalo de nuevo.');
       if (e?.message.includes('disponible')) void cargarUnidades(alerta);
       return;
     }
     setAlerta(data);
+    evento('central_cambio_alerta', {
+      accion,
+      estado: data.estado,
+      institucion: instituciones.find((i) => i.id === institucionDe(tipos?.find((t) => t.id === data.tipo_id)))?.codigo,
+      minutos_desde_recepcion: Math.round((Date.now() - new Date(data.recibida_en).getTime()) / 60_000),
+    });
     void cargarUnidades(data);
     setAviso(mensaje);
   }
@@ -107,6 +120,7 @@ export default function DetalleAlertaCentralPage() {
   }
 
   const tipo = tipos?.find((t) => t.id === alerta.tipo_id);
+  const institucion = instituciones.find((i) => i.id === institucionDe(tipo)) ?? instituciones[0];
   const p = tipo?.prioridad ?? 2;
   const activa = esActiva(alerta.estado);
   const posUnidad = unidad?.latitud != null && unidad.longitud != null ? { lat: unidad.latitud, lng: unidad.longitud } : null;
@@ -121,6 +135,7 @@ export default function DetalleAlertaCentralPage() {
             <div>
               <h1 className="h-titulo">{tipo?.nombre ?? 'Alerta'} <span className="codigo-chico">{alerta.codigo}</span></h1>
               <p className="texto-chico">
+                <span className="insignia institucion"><Icon name={iconoTipo(institucion.icono)} size={14} /> {institucion.nombre_corto} · {institucion.telefono}</span>{' '}
                 <span className={`insignia prioridad p${p}`}>Prioridad {PRIORIDAD[p].toLowerCase()}</span>
                 {' '}Recibida {transcurrido(alerta.recibida_en, ahora)} · {fechaHora(alerta.recibida_en)}
                 {alerta.activada_por_voz && ' · activada por voz'}
@@ -185,22 +200,7 @@ export default function DetalleAlertaCentralPage() {
             <section className="card acciones-central" aria-labelledby="t-acciones">
               <h2 id="t-acciones" className="lbl">GESTIONAR ALERTA</h2>
 
-              {unidad && (
-                <div className="caja">
-                  <Icon name="car" />
-                  <div>
-                    <strong>Unidad {unidad.codigo} · Patrullero {unidad.placa}</strong>
-                    <p>{unidad.efectivo_cargo} · {textoDisponibilidad(unidad.estado)}{MOTIVO_NO_DISPONIBLE[unidad.estado] && ` (${MOTIVO_NO_DISPONIBLE[unidad.estado]})`}</p>
-                    {!!tripulaciones.get(unidad.id)?.length && (
-                      <ul className="tripulacion-lista" aria-label="Tripulación de la unidad">
-                        {tripulaciones.get(unidad.id)!.map((e) => (
-                          <li key={e.id}>{e.rol ? `${ROL_EFECTIVO[e.rol]}: ` : ''}{nombreEfectivo(e)}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              )}
+              {unidad && <UnidadAsignada unidad={unidad} efectivos={tripulaciones.get(unidad.id)} />}
 
               {!unidad && config && (
                 <p className="caja" style={{ margin: 0 }}>
@@ -222,21 +222,30 @@ export default function DetalleAlertaCentralPage() {
               )}
 
               <div>
-                <h3 className="h-chico">{unidad ? 'Cambiar unidad' : 'Asignar unidad'} <small className="texto-chico">(disponibles más cercanas)</small></h3>
+                <h3 className="h-chico">{unidad ? 'Cambiar unidad' : 'Asignar unidad'} <small className="texto-chico">({institucion.nombre_corto}, disponibles más cercanas)</small></h3>
                 {!cercanas ? <p className="texto-chico"><span className="spinner spinner-sm" /> Buscando unidades…</p>
-                  : cercanas.length === 0 ? <p className="texto-chico">No hay unidades disponibles en este momento.</p>
+                  : cercanas.length === 0 ? <p className="texto-chico">No hay unidades de {institucion.nombre_corto} disponibles en este momento.</p>
                   : (
                     <ul className="lista-unidades">
                       {cercanas.map((u) => (
                         <li key={u.unidad_id}>
-                          <span>
-                            <strong>{u.codigo} · {u.placa}</strong>
-                            <small>{u.comisaria} · a {(u.distancia_m / 1000).toFixed(1)} km{config && u.distancia_m > config.radio_asignacion_m ? ' (fuera del radio automático)' : ''}</small>
-                          </span>
-                          <Button className="btn-chico" cargando={ocupado === `unidad-${u.unidad_id}`} disabled={!!ocupado}
-                            onClick={() => cambiar(`unidad-${u.unidad_id}`, { unidad_id: u.unidad_id, estado: 'en_atencion' }, `Unidad ${u.codigo} asignada. El ciudadano ya lo ve en su pantalla.`)}>
-                            Asignar
-                          </Button>
+                          <div className="fila-entre">
+                            <span>
+                              <strong>{ETIQUETA_UNIDAD[u.tipo]} {u.codigo} · {u.placa}</strong>
+                              <small>
+                                {u.base} · a {(u.distancia_m / 1000).toFixed(1)} km
+                                {config && u.distancia_m > config.radio_asignacion_m ? ' (fuera del radio automático)' : ''}
+                              </small>
+                            </span>
+                            <Button className="btn-chico" cargando={ocupado === `unidad-${u.unidad_id}`} disabled={!!ocupado}
+                              onClick={() => cambiar(`unidad-${u.unidad_id}`, { unidad_id: u.unidad_id, estado: 'en_atencion' }, `${ETIQUETA_UNIDAD[u.tipo]} ${u.codigo} asignada. El ciudadano ya ve a su personal.`)}>
+                              Asignar
+                            </Button>
+                          </div>
+                          <details className="ver-tripulacion">
+                            <summary>Ver personal</summary>
+                            <ListaTripulacion unidadId={u.unidad_id} efectivos={tripulaciones.get(u.unidad_id)} />
+                          </details>
                         </li>
                       ))}
                     </ul>
@@ -275,10 +284,54 @@ export default function DetalleAlertaCentralPage() {
               <p className="muted" style={{ margin: 0 }}>
                 {ETIQUETA_ESTADO[alerta.estado]}{alerta.finalizada_en ? ` · ${fechaHora(alerta.finalizada_en)}` : ''}. Ya no se puede modificar.
               </p>
+              {unidad && <div style={{ marginTop: 12 }}><UnidadAsignada unidad={unidad} /></div>}
             </section>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+/** Unidad asignada con su tipo, sede y el personal que va en ella. */
+function UnidadAsignada({ unidad, efectivos }: { unidad: Unidad; efectivos?: Efectivo[] }) {
+  return (
+    <div className="unidad-asignada">
+      <div className="fila-icono">
+        <Icon name="car" />
+        <div>
+          <strong>{ETIQUETA_UNIDAD[unidad.tipo]} {unidad.codigo} · Placa {unidad.placa}</strong>
+          <p className="texto-chico">
+            {unidad.sede ?? '—'} · {textoDisponibilidad(unidad.estado)}
+            {MOTIVO_NO_DISPONIBLE[unidad.estado] && ` (${MOTIVO_NO_DISPONIBLE[unidad.estado]})`}
+          </p>
+        </div>
+      </div>
+      <p className="lbl" style={{ margin: '10px 0 4px' }}>PERSONAL EN LA UNIDAD</p>
+      <ListaTripulacion unidadId={unidad.id} efectivos={efectivos} />
+    </div>
+  );
+}
+
+/**
+ * Tripulación de una unidad. Las unidades policiales usan los efectivos (con CIP) que registra la
+ * asignación automática en alerta_efectivos; Bomberos, SAMU y Línea 100 usan la tabla `personal`.
+ */
+function ListaTripulacion({ unidadId, efectivos }: { unidadId: number; efectivos?: Efectivo[] }) {
+  if (efectivos?.length) {
+    return (
+      <ul className="tripulacion" aria-label="Efectivos de la unidad">
+        {efectivos.map((e) => (
+          <li key={e.id}>
+            <span className={`avatar-chico${e.rol === 'jefe' ? ' jefe' : ''}`} aria-hidden="true">{(e.nombres[0] ?? '') + (e.apellidos[0] ?? '')}</span>
+            <span className="tripulacion-texto">
+              <strong>{nombreEfectivo(e)}</strong>
+              <small>{e.rol ? ROL_EFECTIVO[e.rol] : 'Sin rol'} · CIP {e.cip}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return <Tripulacion unidadId={unidadId} />;
 }

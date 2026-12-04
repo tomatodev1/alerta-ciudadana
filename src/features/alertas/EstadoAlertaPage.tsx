@@ -7,15 +7,13 @@ import { Mapa } from '@/components/map/Mapa';
 import { Button } from '@/components/ui/Button';
 import { Cargando } from '@/components/ui/Cargando';
 import { Icon } from '@/components/ui/Icon';
-import type { Alerta, AlertaEstado, Comisaria, Unidad } from '@/types/database.types';
-import { ETIQUETA_CORTA, ETIQUETA_ESTADO, esActiva, fechaHora, iconoTipo, useTipos } from './comun';
-import { Dato, LineaTiempo } from './componentes';
+import type { Alerta, AlertaEstado, Unidad } from '@/types/database.types';
+import { ETIQUETA_CORTA, ETIQUETA_ESTADO, ETIQUETA_UNIDAD, esActiva, fechaHora, iconoTipo, institucionDe, useInstituciones, useTipos } from './comun';
+import { Dato, LineaTiempo, Tripulacion } from './componentes';
 import { ListaEvidencias } from '@/features/evidencias/ListaEvidencias';
 import { useEvidencias } from '@/hooks/useEvidencias';
 
-type UnidadConComisaria = Unidad & { comisaria: Pick<Comisaria, 'nombre'> | null };
-
-/** Velocidad promedio supuesta de un patrullero en ciudad (para "Llega en ~N min"). */
+/** Velocidad promedio supuesta de una unidad en ciudad (para "Llega en ~N min"). */
 const KMH = 25;
 /** Si la central no confirma en este plazo, se ofrece llamar al 105. */
 const PLAZO_CONFIRMACION_MS = 2 * 60_000;
@@ -28,10 +26,11 @@ export default function EstadoAlertaPage() {
   const { id = '' } = useParams();
   const recienEnviada = !!(useLocation().state as { recienEnviada?: boolean } | null)?.recienEnviada;
   const { tipos } = useTipos();
+  const instituciones = useInstituciones();
 
   const [alerta, setAlerta] = useState<Alerta | null>(null);
   const [historial, setHistorial] = useState<AlertaEstado[]>([]);
-  const [unidad, setUnidad] = useState<UnidadConComisaria | null>(null);
+  const [unidad, setUnidad] = useState<Unidad | null>(null);
   const [estado, setEstado] = useState<'cargando' | 'ok' | 'no-encontrada'>('cargando');
   const [enVivo, setEnVivo] = useState(false);
   const [actualizando, setActualizando] = useState(false);
@@ -44,9 +43,7 @@ export default function EstadoAlertaPage() {
   const cargarUnidad = useCallback(async (unidadId: number | null) => {
     if (!unidadId) { setUnidad(null); return; }
     const { data: u } = await supabase.from('unidades').select('*').eq('id', unidadId).maybeSingle();
-    if (!u) { setUnidad(null); return; }
-    const { data: c } = await supabase.from('comisarias').select('nombre').eq('id', u.comisaria_id).maybeSingle();
-    setUnidad({ ...u, comisaria: c });
+    setUnidad(u ?? null);
   }, []);
 
   const cargar = useCallback(async () => {
@@ -110,6 +107,7 @@ export default function EstadoAlertaPage() {
   }
 
   const tipo = tipos?.find((t) => t.id === alerta.tipo_id);
+  const institucion = instituciones.find((i) => i.id === institucionDe(tipo)) ?? instituciones[0];
   const pin = { lat: alerta.latitud, lng: alerta.longitud };
   const posUnidad = unidad?.latitud != null && unidad.longitud != null ? { lat: unidad.latitud, lng: unidad.longitud } : null;
   const metros = posUnidad ? distanciaMetros(posUnidad, pin) : null;
@@ -127,7 +125,7 @@ export default function EstadoAlertaPage() {
             <span className="icono-grande ok" aria-hidden="true"><Icon name="check" size={36} /></span>
             <div>
               <h1 id="titulo-estado">¡Alerta enviada!</h1>
-              <p className="muted">La Central 105 recibió tu alerta. La ayuda está en camino.</p>
+              <p className="muted">Tu alerta fue enviada a {institucion.nombre_corto} ({institucion.telefono}). La ayuda está en camino.</p>
             </div>
           </section>
         ) : (
@@ -152,7 +150,7 @@ export default function EstadoAlertaPage() {
             <div>
               <strong>La central aún no confirma tu alerta</strong>
               <p>Tu alerta está registrada, pero nadie la ha recibido todavía. Si necesitas ayuda ahora, llama.</p>
-              <a href="tel:105" className="btn btn-primario btn-bloque" style={{ marginTop: 12 }}><Icon name="phone" /> Llamar al 105</a>
+              <a href={`tel:${institucion.telefono}`} className="btn btn-primario btn-bloque" style={{ marginTop: 12 }}><Icon name="phone" /> Llamar al {institucion.telefono}</a>
             </div>
           </div>
         )}
@@ -162,7 +160,7 @@ export default function EstadoAlertaPage() {
             <Icon name="shield" />
             <div>
               <strong>Recomendación de seguridad</strong>
-              <p>Busca un lugar seguro y mantén tu celular contigo. Si la situación empeora, llama al <a href="tel:105">105</a>.</p>
+              <p>Busca un lugar seguro y mantén tu celular contigo. Si la situación empeora, llama al <a href={`tel:${institucion.telefono}`}>{institucion.telefono}</a>.</p>
             </div>
           </div>
         )}
@@ -211,11 +209,15 @@ export default function EstadoAlertaPage() {
           <dl className="detalle">
             {unidad ? (
               <>
-                <Dato icono="car" etiqueta="Unidad asignada" valor={`Unidad ${unidad.codigo} · Patrullero ${unidad.placa}`} />
-                <Dato icono="user" etiqueta="Efectivo a cargo" valor={`${unidad.efectivo_cargo}${unidad.comisaria ? ` · ${unidad.comisaria.nombre}` : ''}`} />
+                <Dato icono={iconoTipo(institucion.icono)} etiqueta="Atiende" valor={`${institucion.nombre_corto} · ${institucion.telefono}`} />
+                <Dato icono="car" etiqueta="Unidad asignada" valor={`${ETIQUETA_UNIDAD[unidad.tipo]} ${unidad.codigo} · Placa ${unidad.placa}`}
+                  extra={unidad.sede ?? undefined} />
               </>
             ) : (
-              <Dato icono="clock" etiqueta="Unidad asignada" valor={activa ? 'Pendiente: la central está evaluando tu alerta' : 'Sin unidad asignada'} />
+              <>
+                <Dato icono={iconoTipo(institucion.icono)} etiqueta="Atiende" valor={`${institucion.nombre_corto} · ${institucion.telefono}`} />
+                <Dato icono="clock" etiqueta="Unidad asignada" valor={activa ? 'Pendiente: la central está evaluando tu alerta' : 'Sin unidad asignada'} />
+              </>
             )}
             <Dato icono={iconoTipo(tipo?.icono ?? '')} etiqueta="Tipo de incidente" valor={tipo?.nombre ?? '—'} />
             <Dato icono="map-pin" etiqueta="Ubicación" valor={alerta.direccion ?? `${alerta.latitud.toFixed(5)}, ${alerta.longitud.toFixed(5)}`}
@@ -229,6 +231,13 @@ export default function EstadoAlertaPage() {
             </a>
           )}
         </section>
+
+        {unidad && (
+          <section className="card" aria-labelledby="titulo-personal">
+            <h2 id="titulo-personal" className="lbl">PERSONAL QUE TE ATIENDE</h2>
+            <Tripulacion unidadId={unidad.id} recargar={alerta.estado === 'en_atencion' ? 1 : 0} />
+          </section>
+        )}
       </div>
     </div>
   );

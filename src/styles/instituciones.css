@@ -1,0 +1,47 @@
+/* Instituciones (Policía, Bomberos, SAMU, Línea 100), unidades y personal */
+
+/* ¿A quién necesitas? */
+.selector-institucion { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.opcion-institucion {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 56px; cursor: pointer; text-align: left;
+  border-radius: var(--radius); background: var(--surf); border: 1.5px solid var(--border); color: var(--text); font: inherit;
+}
+.opcion-institucion span { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.opcion-institucion strong { font-weight: 500; font-size: 0.9375rem; }
+.opcion-institucion small { color: var(--muted); font-size: 0.8125rem; }
+.opcion-institucion:hover { border-color: var(--muted); }
+.opcion-institucion.elegido { border: 2px solid var(--text); background: var(--surf-2); }
+@media (max-width: 600px) { .selector-institucion { grid-template-columns: repeat(2, 1fr); } }
+
+/* Personal de una unidad */
+.tripulacion { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.tripulacion > li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--border); }
+.tripulacion-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tripulacion-texto strong { font-weight: 500; }
+.tripulacion-texto small { color: var(--muted); font-size: 0.8125rem; }
+.avatar-chico {
+  width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+  background: var(--surf-2); font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+}
+.avatar-chico.jefe { background: var(--text); color: var(--bg); }
+
+/* Insignia de institución */
+.insignia.institucion { display: inline-flex; align-items: center; gap: 4px; color: var(--text); border: 1px solid var(--border); background: transparent; }
+
+/* Central: lista de unidades cercanas con su personal */
+.lista-unidades li { flex-direction: column; align-items: stretch; }
+.lista-unidades li .fila-entre { gap: 12px; }
+.ver-tripulacion summary { cursor: pointer; color: var(--link); font-size: 0.875rem; min-height: 32px; display: flex; align-items: center; }
+.ver-tripulacion[open] summary { margin-bottom: 8px; }
+.unidad-asignada { padding: 12px; border-radius: var(--radius); background: var(--surf-2); }
+.unidad-asignada .tripulacion > li { background: var(--surf); }
+
+/* Página "Unidades y personal" */
+.grilla-unidades { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.tarjeta-unidad { display: flex; flex-direction: column; gap: 10px; }
+.tarjeta-unidad .h-chico { margin: 0; }
+.tarjeta-unidad .texto-chico { margin: 0; }
+.insignia.estado-unidad-disponible { color: var(--text); }
+.insignia.estado-unidad-en_ruta, .insignia.estado-unidad-en_atencion { color: var(--link); }
+.insignia.estado-unidad-fuera_de_servicio { color: var(--muted); text-decoration: line-through; }
+@media (max-width: 400px) { .grilla-unidades { grid-template-columns: 1fr; } }

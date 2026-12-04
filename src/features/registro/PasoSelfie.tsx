@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { supabase } from '@/lib/supabase';
 import { invocar } from '@/lib/funciones';
+import { evento } from '@/lib/analitica';
 import { aJpeg, cargarModelos, descriptorRobusto, distancia, giroCabeza, leerRostro } from '@/lib/rostro';
 import { useCamara } from './useCamara';
 import type { FotoDni } from './PasoFotoDni';
@@ -104,6 +105,7 @@ export function PasoSelfie({ usuarioId, fotoDni, onResultado }: Props) {
         prueba_vida: true,
         fotos: [fotoDni.ruta, ruta],
       });
+      evento('verificacion_identidad', { resultado: r.estado, intentos_restantes: r.intentos_restantes });
       onResultado(r);
     } catch (e) {
       setError((e as Error).message);

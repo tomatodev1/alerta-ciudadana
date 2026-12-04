@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { invocar, normalizarCelular } from '@/lib/funciones';
+import { evento } from '@/lib/analitica';
 import { mascaraCelular } from './validaciones';
 
 interface RespuestaEnvio { enviado?: true; confirmado?: true; celular_mascara?: string; espera_s?: number; codigo_demo?: string }
@@ -66,6 +67,7 @@ export function PasoCelular({ celular, onConfirmado }: { celular: string; onConf
     setError('');
     try {
       await invocar('confirmar-celular', { accion: 'verificar', codigo });
+      evento('registro_paso', { paso: 'celular_confirmado' });
       await onConfirmado();
     } catch (e) {
       setError((e as Error).message);

@@ -8,6 +8,7 @@ import './styles/app.css';
 import './styles/central.css';
 import './styles/evidencias.css';
 import './styles/voz-offline.css';
+import './styles/instituciones.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -4,6 +4,7 @@ import type { ChartConfiguration } from 'chart.js';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
 import { registrarEvento } from '@/lib/logs';
+import { evento } from '@/lib/analitica';
 import { useEstilosLanding } from '@/features/landing/hooks';
 import { useTipos } from '@/features/alertas/comun';
 import { esNoAtendida } from '@/features/central/datos';
@@ -75,12 +76,14 @@ export default function DashboardPage() {
   const [rango, setRango] = useState(() => rangoPreset(90));
 
   function elegirPeriodo(valor: string) {
+    evento('dashboard_filtro', { filtro: 'periodo', valor });
     if (valor === 'personalizado') { setPeriodo('personalizado'); return; }
     const dias = Number(valor);
     setPeriodo(dias);
     setRango(rangoPreset(dias));
   }
   function cambiarFecha(campo: 'desde' | 'hasta', valor: string) {
+    evento('dashboard_filtro', { filtro: 'fecha_' + campo, valor: 'personalizado' });
     if (!valor) return;
     setPeriodo('personalizado');
     setRango((r) => ({ ...r, [campo]: valor }));
@@ -277,7 +280,7 @@ export default function DashboardPage() {
       plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 3 } }, tooltip: { mode: 'index', intersect: false } },
       onClick: (_e, elementos) => {
         const i = elementos[0]?.index;
-        if (i !== undefined) setFiltroTipo(String(datos.porTipo[i].id));
+        if (i !== undefined) { evento('dashboard_filtro', { filtro: 'tipo_desde_grafico', valor: String(datos.porTipo[i].id) }); setFiltroTipo(String(datos.porTipo[i].id)); }
       },
       onHover: (e, elementos) => { (e.native?.target as HTMLElement | undefined)?.style.setProperty('cursor', elementos.length ? 'pointer' : 'default'); },
     },
@@ -371,7 +374,7 @@ export default function DashboardPage() {
           <div className="row g-3 align-items-end">
             <div className="col-md-6 col-xl-3">
               <label htmlFor="filtroTipo" className="form-label fw-semibold mb-1"><i className="bi bi-funnel" aria-hidden="true"></i> Tipo de emergencia</label>
-              <select id="filtroTipo" className="form-select" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
+              <select id="filtroTipo" className="form-select" value={filtroTipo} onChange={(e) => { evento('dashboard_filtro', { filtro: 'tipo', valor: e.target.value }); setFiltroTipo(e.target.value); }}>
                 <option value="todos">Todos los tipos</option>
                 {(tipos ?? []).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
               </select>

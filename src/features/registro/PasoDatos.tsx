@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { supabase } from '@/lib/supabase';
 import { invocar, mensajeAuth, normalizarCelular } from '@/lib/funciones';
+import { evento } from '@/lib/analitica';
 import { esCorreo, formatearFecha, validarContrasena } from './validaciones';
 
 interface RespuestaDni {
@@ -113,6 +114,7 @@ export function PasoDatos({ onConfirmacionCorreo }: { onConfirmacionCorreo: (cor
     setEnviando(false);
     if (error) { setErrores({ general: mensajeAuth(error.message) }); return; }
     // Con "Confirm email" desactivado hay sesión inmediata y RegistroPage pasa al paso 2.
+    evento('sign_up', { method: 'correo', en_padron_demo: datos.encontrado });
     if (!data.session) onConfirmacionCorreo(correo.trim().toLowerCase());
   }
 

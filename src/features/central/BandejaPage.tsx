@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/Icon';
 import { MapaBandeja } from '@/components/map/MapaBandeja';
 import { transcurrido, useAhora } from '@/hooks/useAhora';
 import type { EstadoAlerta } from '@/types/database.types';
-import { ETIQUETA_CORTA, esActiva, iconoTipo, useTipos } from '@/features/alertas/comun';
+import { ETIQUETA_CORTA, ETIQUETA_UNIDAD, esActiva, iconoTipo, institucionDe, useInstituciones, useTipos } from '@/features/alertas/comun';
 import { PRIORIDAD, esNoAtendida, estaDisponible, textoDisponibilidad, useBandeja, type AlertaBandeja } from './datos';
 import { PanelPatrulleros } from './PanelPatrulleros';
 
@@ -16,6 +16,7 @@ export default function BandejaPage() {
   const [sonido, setSonido] = useState(() => { try { return localStorage.getItem('ac-sonido') !== 'no'; } catch { return true; } });
   const { alertas, unidades, enVivo, nuevas } = useBandeja({ sonido });
   const { tipos } = useTipos();
+  const instituciones = useInstituciones();
   const [filtro, setFiltro] = useState<Filtro>('activas');
   const ahora = useAhora(15_000);
   const navigate = useNavigate();
@@ -111,6 +112,7 @@ export default function BandejaPage() {
                         <span className="item-linea">
                           <strong>{tipo?.nombre ?? 'Alerta'}</strong>
                           {nuevas.has(a.id) && <span className="insignia nueva">Nueva</span>}
+                          <span className="insignia institucion">{instituciones.find((i) => i.id === institucionDe(tipo))?.nombre_corto ?? 'Policía'}</span>
                           <span className={`insignia prioridad p${p}`}>Prioridad {PRIORIDAD[p].toLowerCase()}</span>
                           {esNoAtendida(a) && <span className="insignia no-atendida">No atendida</span>}
                         </span>
@@ -134,7 +136,8 @@ export default function BandejaPage() {
           <MapaBandeja
             alertas={activas.map((a) => ({ id: a.id, lat: a.latitud, lng: a.longitud, prioridad: prioridadDe(a), titulo: `${a.codigo} · ${tipos?.find((t) => t.id === a.tipo_id)?.nombre ?? ''}${esNoAtendida(a) ? ' · No atendida' : ''}` }))}
             unidades={unidades.filter((u) => u.latitud != null && u.longitud != null).map((u) => ({
-              id: u.id, lat: u.latitud!, lng: u.longitud!, disponible: estaDisponible(u.estado), titulo: `${u.codigo} · ${textoDisponibilidad(u.estado)}`,
+              id: u.id, lat: u.latitud!, lng: u.longitud!, disponible: estaDisponible(u.estado),
+              titulo: `${ETIQUETA_UNIDAD[u.tipo] ?? 'Unidad'} ${u.codigo} · ${textoDisponibilidad(u.estado)}`,
             }))}
             onElegir={(id) => navigate(`/central/alertas/${id}`)}
             etiqueta="Mapa con las alertas activas y las unidades policiales"

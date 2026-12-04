@@ -11,6 +11,7 @@ import { setRecordarSesion, supabase } from '@/lib/supabase';
 import { invocar, mensajeAuth } from '@/lib/funciones';
 import { rutaInicio } from '@/lib/destino';
 import { registrarEvento } from '@/lib/logs';
+import { evento } from '@/lib/analitica';
 import { LadoAcceso } from './LadoAcceso';
 
 /** E02 / C01 · Iniciar sesión con DNI o correo. */
@@ -70,13 +71,16 @@ export default function LoginPage() {
         await supabase.auth.signOut();
         throw new Error('Tu cuenta no tiene un perfil asociado. Comunícate con el administrador.');
       }
+      // Log propio (tabla eventos_log) + Google Analytics
       void registrarEvento('sesion', 'inicio_sesion', { metodo, rol: p.rol, recordar, destino: desde });
+      evento('login', { method: metodo });
       // La redirección la hace el <Navigate> de arriba cuando useAuth carga el perfil.
     } catch (err) {
       const mensaje = (err as Error).message;
       if (!navigator.onLine) motivo = 'sin_conexion';
       else if (/no está confirmado/i.test(mensaje)) motivo = 'correo_sin_confirmar';
       void registrarEvento('sesion', 'inicio_sesion_fallido', { metodo, motivo, mensaje: mensaje.replace(/\d{8,}/g, '[número]') });
+      evento('login_error', { method: metodo, motivo });
       setErrores({ general: mensaje });
       setEnviando(false);
     }

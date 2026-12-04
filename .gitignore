@@ -6,3 +6,7 @@ dist
 .vercel
 supabase/.temp
 *.tsbuildinfo
+
+# Google Analytics: credenciales de la cuenta de servicio y archivos exportados
+credenciales/
+exports/

@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePreferencias } from '@/hooks/usePreferencias';
 import { useComandoVoz } from '@/hooks/useComandoVoz';
 import { Button } from '@/components/ui/Button';
+import { evento } from '@/lib/analitica';
 import { useUbicacion } from '@/hooks/useUbicacion';
 import { supabase } from '@/lib/supabase';
 import { Mapa } from '@/components/map/Mapa';
@@ -19,13 +20,16 @@ export default function InicioSosPage() {
   const navigate = useNavigate();
   const [recientes, setRecientes] = useState<Resumen[] | null>(null);
 
-  const iniciarSos = (porVoz = false) => navigate('/app/alerta/nueva', { state: { iniciada: new Date().toISOString(), porVoz } });
+  const iniciarSos = (origen: 'boton' | 'atajo' | 'voz' = 'boton') => {
+    evento('sos_iniciado', { origen });
+    navigate('/app/alerta/nueva', { state: { iniciada: new Date().toISOString(), porVoz: origen === 'voz' } });
+  };
   const [comandoOido, setComandoOido] = useState<string | null>(null);
 
   // Atajo de teclado Alt + S (mockup E10)
   useEffect(() => {
     const alPresionar = (e: KeyboardEvent) => {
-      if (e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); iniciarSos(); }
+      if (e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); iniciarSos('atajo'); }
     };
     document.addEventListener('keydown', alPresionar);
     return () => document.removeEventListener('keydown', alPresionar);
@@ -62,9 +66,9 @@ export default function InicioSosPage() {
           Envío silencioso: no realiza llamadas · Atajo <kbd>Alt</kbd> + <kbd>S</kbd>
         </p>
 
-        <TarjetaVoz pausada={comandoOido !== null} onComando={setComandoOido} />
+        <TarjetaVoz pausada={comandoOido !== null} onComando={(f) => { evento('comando_voz_reconocido'); setComandoOido(f); }} />
         {comandoOido !== null && (
-          <ConfirmarVoz frase={comandoOido} onActivar={() => iniciarSos(true)} onCancelar={() => setComandoOido(null)} />
+          <ConfirmarVoz frase={comandoOido} onActivar={() => iniciarSos('voz')} onCancelar={() => { evento('comando_voz_cancelado'); setComandoOido(null); }} />
         )}
 
         <Link to="/app/alertas" className="btn btn-contorno solo-movil btn-bloque"><Icon name="list" /> Mis alertas</Link>

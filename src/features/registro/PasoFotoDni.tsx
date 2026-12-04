@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { supabase } from '@/lib/supabase';
+import { evento } from '@/lib/analitica';
 import { aJpeg, cargarModelos, descriptorRobusto, leerRostro } from '@/lib/rostro';
 import { useCamara } from './useCamara';
 
@@ -86,6 +87,7 @@ export function PasoFotoDni({ usuarioId, onListo }: { usuarioId: string; onListo
     const { error: e } = await supabase.storage.from('verificacion').upload(ruta, vista.blob, { contentType: 'image/jpeg' });
     setSubiendo(false);
     if (e) { setError('No pudimos subir la foto. Revisa tu conexión e inténtalo de nuevo.'); return; }
+    evento('registro_paso', { paso: 'foto_dni' });
     onListo({ ruta, descriptor: vista.descriptor });
   }
 
