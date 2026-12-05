@@ -49,17 +49,63 @@ async function paginar<T>(tabla: 'eventos_log' | 'logs_backend', columnas: strin
   return filas;
 }
 
-async function cargarFrontend(desde: string): Promise<Registro[]> {
-  type F = { ocurrido_en: string; evento: string; detalle: Record<string, unknown> };
-  const filas = await paginar<F>('eventos_log', 'ocurrido_en, evento, detalle', desde);
-  return filas.map((f) => ({
+/** Fila cruda de eventos_log (para el análisis de visitantes). usuario_id solo se usa para saber si había sesión. */
+interface FilaFrontend {
+  ocurrido_en: string; evento: string; detalle: Record<string, unknown>;
+  sesion_id: string | null; usuario_id: string | null;
+}
+
+async function cargarFrontend(desde: string): Promise<{ registros: Registro[]; filas: FilaFrontend[] }> {
+  const filas = await paginar<FilaFrontend>('eventos_log', 'ocurrido_en, evento, detalle, sesion_id, usuario_id', desde);
+  return { filas, registros: filas.map((f) => ({
     timestamp: new Date(f.ocurrido_en).toISOString(),
     source: 'frontend',
     event: f.evento,
     status: f.detalle?.status != null ? String(f.detalle.status) : 'ok',
     duration_ms: typeof f.detalle?.duracion_ms === 'number' ? f.detalle.duracion_ms : null,
     request_id: typeof f.detalle?.request_id === 'string' ? f.detalle.request_id : null,
-  }));
+  }) as Registro) };
+}
+
+/**
+ * Visitantes: una visita = una pestaña del navegador (sesion_id, ver src/lib/logs.ts).
+ *  · Solo visitaron: ningún evento con sesión iniciada y ningún intento de ingreso.
+ *  · Intentaron ingresar sin éxito: tuvo inicio_sesion_fallido pero nunca una sesión.
+ *  · Con sesión: inició sesión en la visita o ya la tenía abierta.
+ */
+function analizarVisitantes(filas: FilaFrontend[]) {
+  const visitas = new Map<string, { conSesion: boolean; fallo: boolean; abrioLogin: boolean; abrioRegistro: boolean; pantallas: Set<string> }>();
+  for (const f of filas) {
+    if (!f.sesion_id) continue;
+    const v = visitas.get(f.sesion_id) ?? { conSesion: false, fallo: false, abrioLogin: false, abrioRegistro: false, pantallas: new Set<string>() };
+    if (f.usuario_id || f.evento === 'inicio_sesion') v.conSesion = true;
+    if (f.evento === 'inicio_sesion_fallido') v.fallo = true;
+    if (f.evento === 'visita') {
+      const patron = String(f.detalle?.patron ?? '');
+      const pantalla = String(f.detalle?.pantalla ?? patron);
+      if (pantalla) v.pantallas.add(pantalla);
+      if (patron === '/ingresar') v.abrioLogin = true;
+      if (patron === '/registro') v.abrioRegistro = true;
+    }
+    visitas.set(f.sesion_id, v);
+  }
+  const lista = [...visitas.values()];
+  const anonimas = lista.filter((v) => !v.conSesion);
+  const soloVisitaron = anonimas.filter((v) => !v.fallo).length;
+  const fallaron = anonimas.filter((v) => v.fallo).length;
+  const conSesion = lista.length - anonimas.length;
+
+  // Pantallas que más ven quienes no inician sesión
+  const conteo = new Map<string, number>();
+  for (const v of anonimas) for (const p of v.pantallas) conteo.set(p, (conteo.get(p) ?? 0) + 1);
+  const pantallasAnonimas = [...conteo.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+  return {
+    total: lista.length, soloVisitaron, fallaron, conSesion,
+    abrieronLogin: lista.filter((v) => v.abrioLogin).length,
+    abrieronRegistro: anonimas.filter((v) => v.abrioRegistro).length,
+    pantallasAnonimas,
+  };
 }
 
 async function cargarBackend(desde: string): Promise<Registro[]> {
@@ -170,6 +216,7 @@ export default function ObservabilidadPage() {
 
   const [dias, setDias] = useState(7);
   const [frontend, setFrontend] = useState<Registro[] | null>(null);
+  const [filasFe, setFilasFe] = useState<FilaFrontend[]>([]);
   const [backend, setBackend] = useState<Registro[] | null>(null);
   const [sgbd, setSgbd] = useState<FilaSgbd[] | null>(null);
   const [servidorTodo, setServidorTodo] = useState<Registro[]>(leerServidorGuardado);
@@ -183,7 +230,8 @@ export default function ObservabilidadPage() {
   const recargar = useCallback(async () => {
     const fallos: string[] = [];
     const [f, b, s] = await Promise.allSettled([cargarFrontend(desde), cargarBackend(desde), cargarSgbd()]);
-    if (f.status === 'fulfilled') setFrontend(f.value); else { setFrontend([]); fallos.push('Frontend (eventos_log)'); }
+    if (f.status === 'fulfilled') { setFrontend(f.value.registros); setFilasFe(f.value.filas); }
+    else { setFrontend([]); setFilasFe([]); fallos.push('Frontend (eventos_log)'); }
     if (b.status === 'fulfilled') setBackend(b.value); else { setBackend([]); fallos.push('Backend (logs_backend: ¿se ejecutó la migración 20261205000000?)'); }
     if (s.status === 'fulfilled') setSgbd(s.value); else { setSgbd([]); fallos.push('SGBD (observabilidad_sgbd: ¿se ejecutó la migración 20261205100000?)'); }
     setErrores(fallos);
@@ -287,6 +335,9 @@ export default function ObservabilidadPage() {
     return { porEventoFe, clases, porClase, funciones, porFuncion, finales, rechazadas, fallidas, durProm, llamadasDb, msTotalDb, correlacion };
   }, [frontend, backend, sgbd, servidor]);
 
+  const visitantes = useMemo(() => analizarVisitantes(filasFe), [filasFe]);
+  const pct = (n: number) => (visitantes.total ? Math.round((n / visitantes.total) * 100) : 0);
+
   // ---------- Gráficos ----------
   const ejes = { grid: { color: COLOR.rejilla }, border: { display: false }, ticks: { color: COLOR.textoSec } };
   const opcionesBarra = (horizontal = false, apilado = false) => ({
@@ -323,7 +374,23 @@ export default function ObservabilidadPage() {
     options: opcionesBarra(),
   };
 
-  const txtFrontend = datos.porEventoFe.map(([k, v]) => `${k}: ${v}`).join('; ') || 'Sin eventos en el periodo.';
+  const gVisitas: ChartConfiguration = {
+    type: 'bar',
+    data: {
+      labels: ['Solo visitaron', 'Intentaron y fallaron', 'Con sesión'],
+      datasets: [{ label: 'Visitas', data: [visitantes.soloVisitaron, visitantes.fallaron, visitantes.conSesion], backgroundColor: ['#6b7a90', COLOR.serie2, COLOR.serie1], borderRadius: 4 }],
+    },
+    options: opcionesBarra(),
+  };
+  const gPantallasAnon: ChartConfiguration = {
+    type: 'bar',
+    data: { labels: visitantes.pantallasAnonimas.map(([k]) => k), datasets: [{ label: 'Visitas sin sesión', data: visitantes.pantallasAnonimas.map(([, v]) => v), backgroundColor: '#6b7a90', borderRadius: 4 }] },
+    options: opcionesBarra(true),
+  };
+  const txtVisitas = `Solo visitaron: ${visitantes.soloVisitaron}; intentaron ingresar y fallaron: ${visitantes.fallaron}; con sesión: ${visitantes.conSesion}; total: ${visitantes.total}.`;
+  const txtPantallasAnon = visitantes.pantallasAnonimas.map(([k, v]) => `${k}: ${v}`).join('; ') || 'Sin visitas anónimas en el periodo.';
+
+  const txtFrontend =datos.porEventoFe.map(([k, v]) => `${k}: ${v}`).join('; ') || 'Sin eventos en el periodo.';
   const txtServidor = datos.clases.map((c, i) => `${c}: ${datos.porClase[i]}`).join('; ');
   const txtBackend = datos.funciones.map((fn, i) =>
     `${fn}: ${datos.porFuncion('exitosa')[i]} exitosas, ${datos.porFuncion('rechazada')[i]} rechazadas, ${datos.porFuncion('error')[i]} errores`).join('; ') || 'Sin operaciones en el periodo.';
@@ -444,6 +511,32 @@ export default function ObservabilidadPage() {
             </Panel>
             <Panel titulo="SGBD: llamadas por tipo de consulta" texto={txtSgbd}>
               {sgbd && <Grafico config={gSgbd} clave={`db|${clave}`} etiqueta={`Consultas del SGBD por tipo. ${txtSgbd}`} />}
+            </Panel>
+          </div>
+        </section>
+
+        {/* Visitantes */}
+        <section aria-labelledby="tVisitantes" className="mb-4">
+          <h2 id="tVisitantes" className="h5 fw-bold mb-1">Visitantes: ¿cuántos entran y no inician sesión?</h2>
+          <p className="small text-muted-ac mb-3">
+            Una visita = una pestaña del navegador (sesion_id). No se identifica a las personas: solo se cuenta si la visita tuvo sesión iniciada.
+          </p>
+          <div className="row g-3 mb-3">
+            <Indicador clase="" icono="bi-people-fill" titulo="Visitas totales" valor={nf.format(visitantes.total)}
+              sub={`${nf.format(visitantes.abrieronLogin)} abrieron "Iniciar sesión"`} />
+            <Indicador clase="kpi-no" icono="bi-eye-fill" titulo="Solo visitaron (sin iniciar sesión)" valor={nf.format(visitantes.soloVisitaron)}
+              sub={`${pct(visitantes.soloVisitaron)} % de las visitas`} />
+            <Indicador clase="kpi-warn" icono="bi-shield-exclamation" titulo="Intentaron ingresar y no pudieron" valor={nf.format(visitantes.fallaron)}
+              sub={`${pct(visitantes.fallaron)} % de las visitas`} />
+            <Indicador clase="kpi-ok" icono="bi-person-check-fill" titulo="Visitas con sesión" valor={nf.format(visitantes.conSesion)}
+              sub={`${pct(visitantes.conSesion)} % · ${nf.format(visitantes.abrieronRegistro)} visitas sin sesión abrieron el registro`} />
+          </div>
+          <div className="row g-4">
+            <Panel titulo="Visitas según si iniciaron sesión" texto={txtVisitas}>
+              {frontend && <Grafico config={gVisitas} clave={`vi|${clave}`} etiqueta={`Visitas según inicio de sesión. ${txtVisitas}`} />}
+            </Panel>
+            <Panel titulo="Pantallas más vistas por quienes no inician sesión" texto={txtPantallasAnon}>
+              {frontend && <Grafico config={gPantallasAnon} clave={`pa|${clave}`} etiqueta={`Pantallas vistas sin sesión. ${txtPantallasAnon}`} />}
             </Panel>
           </div>
         </section>
