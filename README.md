@@ -135,6 +135,23 @@ No se registran contraseñas, DNI ni correos. Solo operadores y gestores pueden 
 select * from vista_eventos_log order by fecha_lima desc limit 100;
 ```
 
+## Logs del Backend (Edge Functions)
+`servir()` en `supabase/functions/_shared/comun.ts` registra, en cada llamada, `<funcion>_inicio` y luego
+`<funcion>_exitosa`, `_rechazada` (validación fallida o rechazo de negocio, aunque el HTTP sea 200) o `_error` (5xx),
+con `status`, `duracion_ms` y `request_id`. Destinos:
+- **Existente:** una línea JSON en *Supabase → Edge Functions → Logs* (o *Logs → Edge Functions*).
+- **Propia:** tabla `logs_backend` (migración `20261205000000_logs_backend.sql`).
+
+El navegador genera el `request_id` (cabecera `x-request-id`, `src/lib/funciones.ts`) y lo guarda también en
+`eventos_log` (categoría `operacion`, evento `llamada_funcion`) para la correlación de punta a punta:
+```sql
+select 'frontend' as fuente, ocurrido_en, evento, detalle->>'status' as status, detalle->>'request_id' as request_id
+from eventos_log where categoria = 'operacion'
+union all
+select 'backend', ocurrido_en, evento, status::text, request_id from logs_backend
+order by request_id, ocurrido_en;
+```
+
 ## Google Analytics 4 (capa Frontend)
 - `src/lib/analitica.ts` carga GA4 solo si existe `VITE_GA_MEASUREMENT_ID`. Envía las vistas de cada
   pantalla (rutas normalizadas, p. ej. `/app/alertas/:id`) y eventos del sistema. **Nunca** envía DNI,

@@ -3,8 +3,9 @@ import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supa
 
 export const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-request-id',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Expose-Headers': 'x-request-id',
 };
 
 export function json(cuerpo: unknown, status = 200) {
@@ -40,19 +41,129 @@ export async function usuarioDeLaPeticion(req: Request, admin: SupabaseClient): 
   return data.user;
 }
 
-/** Envuelve el handler: CORS, solo POST, JSON y manejo de errores. */
-export function servir(handler: (req: Request, cuerpo: Record<string, unknown>) => Promise<Response>) {
+/* ---------------------------------------------------------------------------
+   Logging del Backend (práctica de observabilidad, semana 15).
+
+   Cada llamada a una Edge Function genera dos eventos de negocio:
+     <funcion>_inicio                       al recibir la solicitud
+     <funcion>_exitosa | _rechazada | _error al terminar
+   "rechazada" = validación fallida (4xx) o rechazo de negocio aunque el HTTP sea 200
+   (p. ej. una verificación de identidad que no pasó). "error" = excepción inesperada (5xx).
+
+   Destinos:
+     1. console.log/warn/error con una línea JSON → "Edge Function Logs" de Supabase
+        (herramienta existente, Log Explorer).
+     2. Tabla public.logs_backend (repositorio propio, migración 20261205000000_logs_backend.sql).
+
+   request_id: lo envía el navegador en la cabecera x-request-id (src/lib/funciones.ts) para
+   correlacionar Frontend → Servidor → Backend → SGBD. Si no llega, se genera aquí.
+   Nunca se registran DNI, contraseñas, códigos, correos ni nombres.
+--------------------------------------------------------------------------- */
+type ValorLog = string | number | boolean;
+
+/** Datos que el handler puede completar para el log final. */
+export interface ContextoLog {
+  requestId: string;
+  /** Sufijo del evento final si difiere del que se deduce del HTTP (p. ej. 'rechazada' con HTTP 200). */
+  resultado?: 'exitosa' | 'rechazada';
+  /** Datos no personales que ayudan a analizar (motivos, acción…). */
+  detalle: Record<string, ValorLog>;
+}
+
+interface FilaLog {
+  ocurrido_en: string;
+  funcion: string;
+  evento: string;
+  nivel: 'info' | 'warning' | 'error';
+  status: number | null;
+  duracion_ms: number | null;
+  request_id: string;
+  detalle: Record<string, ValorLog>;
+}
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+const ID_VALIDO = /^[A-Za-z0-9-]{8,64}$/;
+/** Quita correos (aunque vengan enmascarados) y números largos (DNI, celular) de los textos. */
+const sinDatosPersonales = (s: string) =>
+  s.replace(/\S+@\S+/g, '[correo]').replace(/\d{6,}/g, '[número]').slice(0, 200);
+
+function escribirConsola(f: FilaLog) {
+  const linea = JSON.stringify({ source: 'backend', ...f });
+  if (f.nivel === 'error') console.error(linea);
+  else if (f.nivel === 'warning') console.warn(linea);
+  else console.log(linea);
+}
+
+async function guardarLogs(filas: FilaLog[]) {
+  try {
+    const { error } = await clienteAdmin().from('logs_backend').insert(filas);
+    if (error) console.error(JSON.stringify({ source: 'backend', evento: 'log_no_guardado', motivo: error.message }));
+  } catch { /* un log nunca debe romper la función */ }
+}
+
+/** Envuelve el handler: CORS, solo POST, JSON, manejo de errores y logging. */
+export function servir(
+  nombre: string,
+  handler: (req: Request, cuerpo: Record<string, unknown>, ctx: ContextoLog) => Promise<Response>,
+) {
+  const base = nombre.replace(/-/g, '_');
+
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-    if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
-    try {
-      const cuerpo = await req.json().catch(() => ({}));
-      return await handler(req, cuerpo as Record<string, unknown>);
-    } catch (e) {
-      if (e instanceof ErrorUsuario) return json({ error: e.message }, e.status);
-      console.error(e);
-      return json({ error: 'Ocurrió un error inesperado. Inténtalo de nuevo.' }, 500);
+
+    const recibido = req.headers.get('x-request-id') ?? '';
+    const ctx: ContextoLog = { requestId: ID_VALIDO.test(recibido) ? recibido : crypto.randomUUID(), detalle: {} };
+    const inicio = Date.now();
+    const filaInicio: FilaLog = {
+      ocurrido_en: new Date(inicio).toISOString(), funcion: nombre, evento: `${base}_inicio`, nivel: 'info',
+      status: null, duracion_ms: null, request_id: ctx.requestId, detalle: {},
+    };
+    escribirConsola(filaInicio);
+
+    let respuesta: Response;
+    let motivo: string | undefined;
+    if (req.method !== 'POST') {
+      respuesta = json({ error: 'Método no permitido' }, 405);
+      motivo = 'Método no permitido';
+    } else {
+      try {
+        const cuerpo = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        if (typeof cuerpo.accion === 'string' && /^[a-z_]{1,30}$/.test(cuerpo.accion)) ctx.detalle.accion = cuerpo.accion;
+        respuesta = await handler(req, cuerpo, ctx);
+      } catch (e) {
+        if (e instanceof ErrorUsuario) {
+          respuesta = json({ error: e.message }, e.status);
+          motivo = e.message;
+        } else {
+          console.error(e);
+          respuesta = json({ error: 'Ocurrió un error inesperado. Inténtalo de nuevo.' }, 500);
+          motivo = e instanceof Error ? e.name : 'Error';   // solo el tipo: el mensaje podría traer datos
+        }
+      }
     }
+
+    const status = respuesta.status;
+    const sufijo = status >= 500 ? 'error' : status >= 400 ? 'rechazada' : (ctx.resultado ?? 'exitosa');
+    const filaFin: FilaLog = {
+      ocurrido_en: new Date().toISOString(),
+      funcion: nombre,
+      evento: `${base}_${sufijo}`,
+      nivel: sufijo === 'error' ? 'error' : sufijo === 'rechazada' ? 'warning' : 'info',
+      status,
+      duracion_ms: Date.now() - inicio,
+      request_id: ctx.requestId,
+      detalle: { ...ctx.detalle, ...(motivo ? { motivo: sinDatosPersonales(motivo) } : {}) },
+    };
+    escribirConsola(filaFin);
+
+    // Se guarda en segundo plano para no demorar la respuesta.
+    const guardado = guardarLogs([filaInicio, filaFin]);
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(guardado);
+    else await guardado;
+
+    respuesta.headers.set('x-request-id', ctx.requestId);
+    return respuesta;
   });
 }
 

@@ -1,12 +1,31 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { nuevoId, registrarEvento } from './logs';
 
 /**
  * Llama a una Edge Function y devuelve su respuesta. Si la función responde con
  * { error: "..." }, lanza un Error con ese mensaje (pensado para mostrarse al usuario).
+ *
+ * Observabilidad: cada llamada lleva un request_id (cabecera x-request-id) que la Edge Function
+ * guarda en logs_backend; aquí se registra el mismo id en eventos_log (categoría 'operacion')
+ * para seguir la operación de punta a punta.
  */
 export async function invocar<T>(nombre: string, cuerpo: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke<T>(nombre, { body: cuerpo });
+  const requestId = nuevoId();
+  const inicio = performance.now();
+  const { data, error } = await supabase.functions.invoke<T>(nombre, {
+    body: cuerpo,
+    headers: { 'x-request-id': requestId },
+  });
+  // 0 = sin respuesta HTTP (sin conexión o la función no respondió)
+  const status = !error ? 200 : error instanceof FunctionsHttpError ? (error.context as Response).status : 0;
+  void registrarEvento('operacion', 'llamada_funcion', {
+    funcion: nombre,
+    accion: typeof cuerpo.accion === 'string' ? cuerpo.accion : undefined,
+    request_id: requestId,
+    status,
+    duracion_ms: Math.round(performance.now() - inicio),
+  });
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const detalle = await (error.context as Response).json().catch(() => null);

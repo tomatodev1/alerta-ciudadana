@@ -12,7 +12,7 @@ const MODO_DEMO = Deno.env.get('SMS_MODO') !== 'real';
 
 const enmascarar = (cel: string) => cel.replace(/^\+51(\d{3})\d{3}(\d{3})$/, '+51 $1 ••• $2');
 
-servir(async (req, { accion, celular, codigo }) => {
+servir('confirmar-celular', async (req, { accion, celular, codigo }) => {
   const admin = clienteAdmin();
   const usuario = await usuarioDeLaPeticion(req, admin);
 

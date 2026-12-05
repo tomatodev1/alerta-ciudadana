@@ -8,7 +8,7 @@ const CREDENCIALES_INVALIDAS = 'DNI o contraseña incorrectos.';
 
 const enmascarar = (correo: string) => correo.replace(/^(.)(.*)(@.*)$/, (_m, a, b, c) => a + '•'.repeat(Math.max(3, b.length)) + c);
 
-servir(async (req, { dni, password }) => {
+servir('ingresar-dni', async (req, { dni, password }) => {
   if (!esDni(dni) || typeof password !== 'string' || !password) throw new ErrorUsuario(CREDENCIALES_INVALIDAS, 401);
 
   const admin = clienteAdmin();

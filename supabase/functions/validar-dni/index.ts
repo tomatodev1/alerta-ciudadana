@@ -4,7 +4,7 @@
 // Se despliega con --no-verify-jwt: se llama antes de que exista una sesión.
 import { clienteAdmin, esDni, ErrorUsuario, json, PADRON_DEMO, servir } from '../_shared/comun.ts';
 
-servir(async (_req, { dni, fecha_emision }) => {
+servir('validar-dni', async (_req, { dni, fecha_emision }) => {
   if (!esDni(dni)) throw new ErrorUsuario('El DNI debe tener 8 dígitos.');
   if (typeof fecha_emision !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(fecha_emision)) {
     throw new ErrorUsuario('Ingresa la fecha de emisión que figura en tu DNI.');

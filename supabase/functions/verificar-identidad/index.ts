@@ -17,7 +17,7 @@ const BUCKET = 'verificacion';
 
 const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
-servir(async (req, { accion, distancia, prueba_vida, fotos }) => {
+servir('verificar-identidad', async (req, { accion, distancia, prueba_vida, fotos }, ctx) => {
   const admin = clienteAdmin();
   const usuario = await usuarioDeLaPeticion(req, admin);
 
@@ -101,6 +101,14 @@ servir(async (req, { accion, distancia, prueba_vida, fotos }) => {
   // último intento (por si el ciudadano pide revisión manual).
   const borrar = [...existentes].filter((n) => verificada || !nombres.includes(n)).map((n) => prefijo + n);
   if (borrar.length) await admin.storage.from(BUCKET).remove(borrar);
+
+  // Log de negocio: HTTP 200 no significa verificación exitosa.
+  ctx.resultado = verificada ? 'exitosa' : 'rechazada';
+  ctx.detalle.intento = intentos;
+  if (!verificada) {
+    ctx.detalle.motivos = [!dniValidado && 'dni', !celularConfirmado && 'celular', !vida && 'prueba_vida', !rostro && 'rostro']
+      .filter(Boolean).join(',');
+  }
 
   return json({
     estado,

@@ -39,7 +39,7 @@ function guardarCola(cola: NuevoEventoLog[]) {
 }
 
 // ---------- Datos de contexto ----------
-function nuevoId(): string {
+export function nuevoId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   // Respaldo para navegadores antiguos o páginas sin HTTPS
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {

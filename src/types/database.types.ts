@@ -121,7 +121,7 @@ export interface AlertaEfectivo {
 }
 
 /** Log de eventos del frontend (migración 20261128100000_logs_eventos.sql). */
-export type CategoriaEvento = 'pagina' | 'sesion' | 'dashboard';
+export type CategoriaEvento = 'pagina' | 'sesion' | 'dashboard' | 'operacion';
 export type Dispositivo = 'movil' | 'tablet' | 'escritorio';
 export interface EventoLog {
   id: string;
