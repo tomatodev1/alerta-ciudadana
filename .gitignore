@@ -10,3 +10,6 @@ supabase/.temp
 # Google Analytics: credenciales de la cuenta de servicio y archivos exportados
 credenciales/
 exports/
+
+# Repositorio de analítica (logs normalizados, no se suben)
+datos/
