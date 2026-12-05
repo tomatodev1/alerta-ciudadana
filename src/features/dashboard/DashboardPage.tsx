@@ -341,6 +341,7 @@ export default function DashboardPage() {
             <li className="nav-item d-none d-md-block"><Link className="nav-link" to="/"><i className="bi bi-house-door" aria-hidden="true"></i> Inicio</Link></li>
             <li className="nav-item d-none d-lg-block"><Link className="nav-link" to="/central"><i className="bi bi-headset" aria-hidden="true"></i> Central 105</Link></li>
             <li className="nav-item"><Link className="nav-link active" aria-current="page" to="/dashboard"><i className="bi bi-bar-chart-line" aria-hidden="true"></i> Dashboard</Link></li>
+            <li className="nav-item"><Link className="nav-link" to="/dashboard/observabilidad"><i className="bi bi-activity" aria-hidden="true"></i> Observabilidad</Link></li>
             <li className="nav-item d-flex align-items-center ms-lg-2">
               <span className="text-white small me-2 d-none d-md-inline"><i className="bi bi-person-circle" aria-hidden="true"></i> {perfil ? `${perfil.nombres} ${perfil.apellidos}` : ''}</span>
               <button type="button" className="btn btn-light btn-sm fw-semibold" onClick={salir}>

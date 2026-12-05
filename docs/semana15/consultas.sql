@@ -33,6 +33,20 @@ where response.status_code >= 400
 order by timestamp desc
 limit 5;
 
+-- 2c) Exportación para el dashboard de observabilidad (botón "Importar Access LOG"):
+--     ejecutar y usar "Download CSV" / Export del Logs Explorer.
+select
+  datetime(timestamp) as fecha_utc,
+  request.method      as metodo,
+  request.path        as ruta,
+  response.status_code as estado
+from edge_logs
+  cross join unnest(metadata) as m
+  cross join unnest(m.request) as request
+  cross join unnest(m.response) as response
+order by timestamp desc
+limit 1000;
+
 -- ---------------------------------------------------------------------
 -- 4. SGBD
 -- ---------------------------------------------------------------------

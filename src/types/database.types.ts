@@ -139,6 +139,20 @@ export interface EventoLog {
 /** Lo que envía el navegador a registrar_eventos() (creado_en lo pone el servidor). */
 export type NuevoEventoLog = Omit<EventoLog, 'creado_en'>;
 
+/** Log del Backend escrito por las Edge Functions (migración 20261205000000_logs_backend.sql). */
+export interface LogBackend {
+  id: number;
+  ocurrido_en: string;
+  funcion: string;
+  evento: string;
+  nivel: 'info' | 'warning' | 'error';
+  status: number | null;
+  duracion_ms: number | null;
+  request_id: string | null;
+  detalle: Record<string, unknown>;
+  creado_en: string;
+}
+
 /** Fila única con los parámetros de la asignación automática de patrulleros. */
 export interface Configuracion {
   id: boolean;
@@ -218,6 +232,7 @@ export interface Database {
       efectivos: Tabla<Efectivo>;
       alerta_efectivos: Tabla<AlertaEfectivo>;
       eventos_log: Tabla<EventoLog>;
+      logs_backend: Tabla<LogBackend>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -229,6 +244,10 @@ export interface Database {
         Returns: { unidad_id: number; codigo: string; placa: string; comisaria: string; distancia_m: number }[];
       };
       registrar_eventos: { Args: { p_eventos: NuevoEventoLog[] }; Returns: number };
+      observabilidad_sgbd: {
+        Args: Record<string, never>;
+        Returns: { tipo: string; consultas: number; llamadas: number; ms_promedio: number | null; ms_total: number | null }[];
+      };
     };
     Enums: {
       rol_usuario: RolUsuario;

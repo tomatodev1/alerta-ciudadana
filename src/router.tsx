@@ -59,6 +59,8 @@ export const router = createBrowserRouter([
       },
       // Se carga aparte (Bootstrap + Chart.js no entran en el bundle del sistema).
       { path: '/dashboard', lazy: async () => ({ Component: (await import('@/features/dashboard/DashboardPage')).default }) },
+      // Dashboard de observabilidad (práctica 15): página aparte, no se mezcla con el de alertas.
+      { path: '/dashboard/observabilidad', lazy: async () => ({ Component: (await import('@/features/dashboard/ObservabilidadPage')).default }) },
     ],
   },
 

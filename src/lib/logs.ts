@@ -168,6 +168,7 @@ const NOMBRES_PANTALLA: Record<string, string> = {
   '/central': 'Central 105 · Bandeja',
   '/central/alertas/:id': 'Central 105 · Detalle de alerta',
   '/dashboard': 'Dashboard',
+  '/dashboard/observabilidad': 'Dashboard de observabilidad',
 };
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
